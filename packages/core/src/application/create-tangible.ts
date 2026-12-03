@@ -17,6 +17,8 @@ export interface TangibleOptions {
   readonly clock?: Clock
   readonly thresholds?: DeepPartial<Thresholds>
   readonly rules?: readonly Rule[] | unknown
+  /** Default true. Set false to register handlers before a replay source delivers its frames. */
+  readonly autoStart?: boolean
 }
 
 const isRegistry = (r: unknown): r is Registry =>
@@ -47,9 +49,12 @@ export async function createTangible(opts: TangibleOptions): Promise<Tangible> {
   const offFrames = opts.source.subscribe((frame) => dispatch(engine.step(frame)))
   const offMotion = opts.motion?.subscribe((m) => engine.setMotion(m))
   const offClock = opts.clock?.every?.(engine.tickMs, () => dispatch(engine.tick(opts.clock!.now())))
-  await opts.source.start()
+  let started: Promise<void> | null = null
+  const start = () => (started ??= opts.source.start())
+  if (opts.autoStart !== false) await start()
 
   return {
+    start,
     registry,
     on: <N extends EventName>(name: N, cb: (e: EventOf<N>) => void) => add(`e:${name}`, cb as (e: never) => void),
     onRule: (name, cb) => add(`r:${name}`, cb as (e: never) => void),

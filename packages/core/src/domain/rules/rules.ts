@@ -1,16 +1,13 @@
 import { z } from "zod"
-import type { EventName, RuleEvent, TangibleEvent } from "../events/types.js"
+import { EVENT_NAMES } from "../events/names.js"
+import type { RuleEvent, TangibleEvent } from "../events/types.js"
 
-const eventNames = [
-  "appear", "disappear", "focus", "unfocus", "moved", "rotated", "tilted", "faceChanged",
-  "liftedFrom", "placedOn", "near", "apart", "enterZone", "leaveZone", "uncertain", "ambiguous",
-] as const satisfies readonly EventName[]
 
 /** Declarative rule: when X then emit a named event. Rules are data, validated like the registry. */
 export const ruleSchema = z.strictObject({
   id: z.string().min(1),
   when: z.strictObject({
-    event: z.enum(eventNames),
+    event: z.enum(EVENT_NAMES),
     object: z.string().optional(),
     minConfidence: z.number().min(0).max(1).optional(),
   }),

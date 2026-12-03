@@ -9,7 +9,7 @@ export interface OneEuroConfig {
   /** Derivative cutoff (Hz). */
   readonly dCutoff: number
 }
-export const defaultOneEuro: OneEuroConfig = { minCutoff: 1.5, beta: 20, dCutoff: 1 }
+export const defaultOneEuro: OneEuroConfig = { minCutoff: 1, beta: 2, dCutoff: 1 }
 
 const alpha = (cutoff: number, dtSec: number) => {
   const tau = 1 / (2 * Math.PI * cutoff)

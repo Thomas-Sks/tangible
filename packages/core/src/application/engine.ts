@@ -27,7 +27,7 @@ class Track {
   poses = new Map<string, Pose>()
   frame: string | null = null
   lastFramePose: Pose | null = null
-  unstableT = 0
+  recent: { t: number; pos: Vec3; rot: Pose["rotation"] }[] = []
   baseline: { pos: Vec3; rot: Pose["rotation"]; incl: number | null } | null = null
   face = { cur: null as string | null, cand: null as string | null, since: 0 }
   focus = { active: false, since: null as number | null, lost: null as number | null }
@@ -44,6 +44,7 @@ class Track {
     this.poses.clear()
     this.frame = null
     this.lastFramePose = null
+    this.recent = []
     this.baseline = null
     this.face = { cur: null, cand: null, since: 0 }
     this.focus = { active: false, since: null, lost: null }
@@ -66,6 +67,7 @@ export class Engine {
   private frameId = CAMERA
   private absolute = true
   private refCam = new Map<string, Pose>()
+  private readonly refFilters = new Map<string, { filter: PoseFilter; lastT: number }>()
   private lastT = 0
   private estimated = false
 
@@ -106,7 +108,7 @@ export class Engine {
     this.refCam = new Map()
     for (const id of this.registry.references.keys()) {
       const list = refObs.get(id)
-      if (list) this.refCam.set(id, fusePoses(list.map((o) => ({ pose: ownerPoseFromMarker(o), weight: o.weight }))))
+      if (list) this.refCam.set(id, this.smoothReference(id, fusePoses(list.map((o) => ({ pose: ownerPoseFromMarker(o), weight: o.weight }))), t))
     }
     this.frameId = this.refCam.size > 0 ? (this.refCam.keys().next().value as string) : CAMERA
     this.absolute = this.frameId !== CAMERA || this.camera.mobility === "fixed"
@@ -167,6 +169,17 @@ export class Engine {
       else this.emit("uncertain", t, conf, { object: id, about: name, reason: "low-confidence" })
     }
     return false
+  }
+
+  /** References are fixed in the world: smooth them in the camera frame so their noise does not leak into every object pose. */
+  private smoothReference(id: string, raw: Pose, t: number): Pose {
+    let s = this.refFilters.get(id)
+    if (!s || t - s.lastT > this.th.disappearMs) {
+      s = { filter: new PoseFilter(this.th.filter), lastT: t }
+      this.refFilters.set(id, s)
+    }
+    s.lastT = t
+    return s.filter.filter(raw, t)
   }
 
   private smooth(tr: Track, key: string, raw: Pose, t: number): Pose {
@@ -241,13 +254,9 @@ export class Engine {
     if (tr.frame !== this.frameId || !tr.lastFramePose) {
       this.rebase(tr, framePose, t)
       tr.frame = this.frameId
-    } else {
-      const dpos = vec3.distance(framePose.position, tr.lastFramePose.position)
-      const drot = quat.angle(quat.mul(quat.conjugate(tr.lastFramePose.rotation), framePose.rotation)) * RAD
-      if (dpos > this.th.stable.stepPos || drot > this.th.stable.stepRotDeg) tr.unstableT = t
     }
     tr.lastFramePose = framePose
-    const stable = t - tr.unstableT >= this.th.stable.ms
+    const stable = this.isStable(tr, framePose, t)
 
     this.detectFocus(id, tr, largest, conf, ambiguity, t, k)
     this.detectMotion(id, tr, framePose, stable, conf, ambiguity, t)
@@ -256,9 +265,20 @@ export class Engine {
   }
 
   private rebase(tr: Track, p: Pose, t: number): void {
+    void t
     tr.baseline = { pos: p.position, rot: p.rotation, incl: this.inclination(p) }
-    tr.unstableT = t
+    tr.recent = []
     tr.lastFramePose = p
+  }
+
+  /** Stable = within `radius` and `rotDeg` of the current pose for the whole last `ms`. */
+  private isStable(tr: Track, p: Pose, t: number): boolean {
+    const s = this.th.stable
+    tr.recent.push({ t, pos: p.position, rot: p.rotation })
+    while (tr.recent.length > 1 && tr.recent[1]!.t <= t - s.ms) tr.recent.shift()
+    if (tr.recent[0]!.t > t - s.ms) return false
+    const maxRot = (s.rotDeg * Math.PI) / 180
+    return tr.recent.every((r) => vec3.distance(r.pos, p.position) <= s.radius && quat.angle(quat.mul(quat.conjugate(r.rot), p.rotation)) <= maxRot)
   }
 
   private up(): { readonly dir: Vec3; readonly relativeTo: "reference" | "gravity" } | null {

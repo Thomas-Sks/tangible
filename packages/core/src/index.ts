@@ -4,6 +4,7 @@ export { markerCorners, markerPoseCandidates, type PoseCandidate } from "./domai
 export { fusePoses } from "./domain/pose/fuse.js"
 export { confidence, type Evidence } from "./domain/events/confidence.js"
 export type * from "./domain/events/types.js"
+export { EVENT_NAMES } from "./domain/events/names.js"
 export * from "./domain/config.js"
 export * from "./domain/registry/registry.js"
 export { ruleSchema, parseRules, evaluateRules, type Rule } from "./domain/rules/rules.js"

@@ -9,7 +9,8 @@ export interface Thresholds {
   readonly appear: { readonly minFrames: number; readonly ofLast: number }
   readonly disappearMs: number
   readonly focus: { readonly minSize: number; readonly zone: { readonly x: readonly [number, number]; readonly y: readonly [number, number] }; readonly stableMs: number; readonly unfocusMs: number }
-  readonly stable: { readonly stepPos: number; readonly stepRotDeg: number; readonly ms: number }
+  /** An object is stable when, over the last `ms`, it stayed within `radius` metres and `rotDeg` degrees of its current pose. */
+  readonly stable: { readonly radius: number; readonly rotDeg: number; readonly ms: number }
   readonly moved: { readonly distance: number }
   readonly rotated: { readonly angleDeg: number }
   readonly tilted: { readonly angleDeg: number }
@@ -27,7 +28,7 @@ export const defaultThresholds: Thresholds = {
   appear: { minFrames: 3, ofLast: 5 },
   disappearMs: 500,
   focus: { minSize: 0.008, zone: { x: [0.25, 0.75], y: [0.25, 0.75] }, stableMs: 300, unfocusMs: 300 },
-  stable: { stepPos: 0.004, stepRotDeg: 3, ms: 300 },
+  stable: { radius: 0.012, rotDeg: 6, ms: 300 },
   moved: { distance: 0.02 },
   rotated: { angleDeg: 15 },
   tilted: { angleDeg: 15 },

@@ -52,7 +52,9 @@ export class MarkerObserver {
       const [a, b] = cands as [PoseCandidate, PoseCandidate]
       const ratio = b.error < 1e-9 ? 1 : Math.min(1, a.error / b.error)
       const between = quat.angle(quat.mul(quat.conjugate(a.pose.rotation), b.pose.rotation))
-      ambiguity = ratio * Math.min(1, between / (10 * Math.PI / 180))
+      // Two solutions that differ by a few degrees are the same pose for practical purposes.
+      const deg = (between * 180) / Math.PI
+      ambiguity = ratio * Math.min(1, Math.max(0, (deg - 5) / 25))
     }
     this.history.set(det.id, { pose: best.pose, t })
     const ray = vec3.normalize(best.pose.position)
