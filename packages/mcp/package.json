@@ -1,0 +1,23 @@
+{
+  "name": "@tangible/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "tangible-mcp": "./src/server.ts"
+  },
+  "exports": {
+    ".": "./src/tools.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "start": "tsx src/server.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@tangible/core": "workspace:*",
+    "@tangible/devtools": "workspace:*",
+    "@tangible/source-replay": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

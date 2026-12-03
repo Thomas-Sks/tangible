@@ -1,0 +1,66 @@
+#!/usr/bin/env -S npx tsx
+// MCP server exposing Tangible tooling to an agent (stdio). Root = TANGIBLE_ROOT or the current directory.
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
+import { z } from "zod"
+import { EVENT_NAMES } from "@tangible/core"
+import { generateMarkerSheet, listEvents, registerObject, runReplay, scaffoldApp, synthesizeFixture, validateRegistry, Workspace } from "./tools.js"
+
+const ws = new Workspace(process.env.TANGIBLE_ROOT ?? process.cwd())
+const server = new McpServer({ name: "tangible", version: "0.1.0" })
+const reply = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] })
+const safe = <A>(fn: (a: A) => unknown) => async (a: A) => {
+  try { return reply(fn(a)) } catch (e) { return { ...reply({ ok: false, error: (e as Error).message }), isError: true } }
+}
+const expectation = z.object({
+  name: z.enum(EVENT_NAMES), object: z.string().optional(), fromMs: z.number().optional(), toMs: z.number().optional(),
+  minConfidence: z.number().optional(), maxConfidence: z.number().optional(),
+})
+
+server.registerTool("list_events", {
+  title: "List core events",
+  description: "Every event the Tangible core can emit, its payload, when it fires, default thresholds and camera presets. Read this before writing handlers or expectations.",
+  inputSchema: {},
+}, safe(() => listEvents()))
+
+server.registerTool("validate_registry", {
+  title: "Validate a registry",
+  description: "Validate a registry (objects, markers, references, surfaces, zones). Returns errors with path, expected, received and a hint.",
+  inputSchema: { registryPath: z.string().optional().describe("Path relative to the workspace root"), registry: z.unknown().optional().describe("Inline registry JSON") },
+}, safe((a) => validateRegistry(ws, a)))
+
+server.registerTool("register_object", {
+  title: "Register an object",
+  description: "Add an object or reference to a registry file and allocate free marker ids. For a cube use faces [+x,-x,+y,-y,+z,-z] and cubeSize.",
+  inputSchema: {
+    registryPath: z.string(), id: z.string(), kind: z.enum(["object", "reference"]).optional(),
+    faces: z.array(z.string()).optional(), cubeSize: z.number().positive().optional(),
+    markerSize: z.number().positive().describe("Printed marker side in metres, for example 0.05"), data: z.unknown().optional(),
+  },
+}, safe((a) => registerObject(ws, a)))
+
+server.registerTool("generate_marker_sheet", {
+  title: "Generate a printable marker sheet",
+  description: "Write a PDF of ArUco markers (DICT_4X4_50) at exact physical size, from a registry or from ids and a size.",
+  inputSchema: { outPath: z.string(), registryPath: z.string().optional(), ids: z.array(z.number().int()).optional(), sizeMm: z.number().positive().optional(), title: z.string().optional() },
+}, safe((a) => generateMarkerSheet(ws, a)))
+
+server.registerTool("synthesize_fixture", {
+  title: "Create a replay fixture from a described scene",
+  description: "Turn a JSON scene (camera path, object keyframes, presence windows, occlusions) into a replay fixture, without any camera. Call list_events first.",
+  inputSchema: { scene: z.unknown(), registryPath: z.string().optional(), registry: z.unknown().optional(), outPath: z.string() },
+}, safe((a) => synthesizeFixture(ws, a)))
+
+server.registerTool("run_replay", {
+  title: "Replay a fixture and check expectations",
+  description: "Replay a recorded or synthetic session deterministically and check that expected events happen in order and forbidden ones never do.",
+  inputSchema: { fixturePath: z.string(), registryPath: z.string().optional(), registry: z.unknown().optional(), expect: z.array(expectation).optional(), forbid: z.array(expectation).optional(), thresholds: z.unknown().optional() },
+}, safe((a) => runReplay(ws, a)))
+
+server.registerTool("scaffold_app", {
+  title: "Scaffold a new Tangible app",
+  description: "Create apps/<name> as a composition root (registry, camera preset, handlers, replay test) and .kiro/specs/<name> from the app spec template.",
+  inputSchema: { name: z.string(), preset: z.enum(["overhead", "front", "egocentric", "handheld"]), goal: z.string() },
+}, safe((a) => scaffoldApp(ws, a)))
+
+await server.connect(new StdioServerTransport())

@@ -1,0 +1,288 @@
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
+import { dirname, isAbsolute, join, relative, resolve } from "node:path"
+import {
+  createRegistry, DICTIONARY_SIZES, defaultThresholds, EVENT_CATALOG, EVENT_NAMES, presets,
+  type EventName, type Registry, type RegistryError, type TangibleEvent,
+} from "@tangible/core"
+import { checkAll, parseJsonl, runFixture, sceneFromJson, synthesize, toJsonl, type Expectation } from "@tangible/core/testing"
+import { markerSheet } from "@tangible/devtools/sheet"
+
+/** All file arguments are resolved inside the workspace root; anything outside is refused. */
+export class Workspace {
+  readonly root: string
+  constructor(root: string) { this.root = resolve(root) }
+  path(p: string): string {
+    const abs = resolve(this.root, p)
+    const rel = relative(this.root, abs)
+    if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`Path ${p} is outside the workspace ${this.root}`)
+    return abs
+  }
+  read(p: string): string { return readFileSync(this.path(p), "utf8") }
+  write(p: string, content: string | Uint8Array): string {
+    const abs = this.path(p)
+    mkdirSync(dirname(abs), { recursive: true })
+    writeFileSync(abs, content)
+    return relative(this.root, abs)
+  }
+}
+
+type RegistryInput = { registryPath?: string | undefined; registry?: unknown }
+function rawRegistry(ws: Workspace, i: RegistryInput): unknown {
+  if (i.registry !== undefined) return i.registry
+  if (!i.registryPath) throw new Error("Give registryPath or registry")
+  return JSON.parse(ws.read(i.registryPath))
+}
+
+// ---- list_events -----------------------------------------------------------------------------------------------
+
+export function listEvents() {
+  return {
+    events: EVENT_NAMES.map((name) => ({ name, ...EVENT_CATALOG[name] })),
+    note: "Absolute events need a fixed camera or a visible reference. uncertain/ambiguous replace an event the core is not sure of.",
+    defaultThresholds,
+    presets,
+  }
+}
+
+// ---- validate_registry -------------------------------------------------------------------------------------------
+
+export function validateRegistry(ws: Workspace, i: RegistryInput): { ok: true; summary: string } | { ok: false; errors: readonly RegistryError[] } {
+  let raw: unknown
+  try { raw = rawRegistry(ws, i) } catch (e) {
+    return { ok: false, errors: [{ path: "(file)", expected: "valid JSON", received: (e as Error).message, hint: "Fix the JSON syntax." }] }
+  }
+  const r = createRegistry(raw)
+  if (!r.ok) return r
+  return { ok: true, summary: summarize(r.registry) }
+}
+
+const summarize = (r: Registry) =>
+  `${r.objects.size} objects, ${r.references.size} references, ${r.markers.size} markers, ids used: ${[...r.markers.keys()].sort((a, b) => a - b).join(",")} (${r.dictionary})`
+
+// ---- register_object ---------------------------------------------------------------------------------------------
+
+export interface RegisterObjectInput {
+  registryPath: string
+  id: string
+  kind?: "object" | "reference" | undefined
+  /** Face names; one marker per face. "single" by default. Use the six names +x,-x,+y,-y,+z,-z for a cube. */
+  faces?: string[] | undefined
+  /** Physical side of a cube or box face, metres, when faces are cube names. */
+  cubeSize?: number | undefined
+  markerSize: number
+  data?: unknown
+}
+
+const CUBE: Record<string, { position: (h: number) => [number, number, number]; rotation: [number, number, number, number] }> = {
+  "+z": { position: (h) => [0, 0, h], rotation: [0, 0, 0, 1] },
+  "-z": { position: (h) => [0, 0, -h], rotation: [1, 0, 0, 0] },
+  "+x": { position: (h) => [h, 0, 0], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2] },
+  "-x": { position: (h) => [-h, 0, 0], rotation: [0, -Math.SQRT1_2, 0, Math.SQRT1_2] },
+  "+y": { position: (h) => [0, h, 0], rotation: [-Math.SQRT1_2, 0, 0, Math.SQRT1_2] },
+  "-y": { position: (h) => [0, -h, 0], rotation: [Math.SQRT1_2, 0, 0, Math.SQRT1_2] },
+}
+
+/** Add an object (or reference) to a registry file, allocating free marker ids. Validates before writing. */
+export function registerObject(ws: Workspace, i: RegisterObjectInput) {
+  const path = i.registryPath
+  const raw = (existsSync(ws.path(path)) ? JSON.parse(ws.read(path)) : { version: 1, objects: [], references: [] }) as {
+    dictionary?: string; objects?: Array<Record<string, unknown>>; references?: Array<Record<string, unknown>>
+  }
+  raw.objects ??= []; raw.references ??= []
+  const all = [...raw.objects, ...raw.references]
+  if (all.some((o) => o.id === i.id)) throw new Error(`An entry with id "${i.id}" already exists in ${path}`)
+  const used = new Set(all.flatMap((o) => ((o.markers as Array<{ id: number }> | undefined) ?? []).map((m) => m.id)))
+  const size = DICTIONARY_SIZES[raw.dictionary ?? "DICT_4X4_50"] ?? 50
+  const faces = i.faces?.length ? i.faces : ["single"]
+  const ids: number[] = []
+  for (let id = 0; id < size && ids.length < faces.length; id++) if (!used.has(id)) ids.push(id)
+  if (ids.length < faces.length) throw new Error(`Not enough free marker ids in ${raw.dictionary ?? "DICT_4X4_50"} (${size} ids). Use a larger dictionary.`)
+  const markers = faces.map((face, k) => {
+    const cube = CUBE[face]
+    if (cube && i.cubeSize) return { id: ids[k]!, size: i.markerSize, face, pose: { position: cube.position(i.cubeSize / 2), rotation: cube.rotation } }
+    return face === "single" ? { id: ids[k]!, size: i.markerSize } : { id: ids[k]!, size: i.markerSize, face }
+  })
+  const entry: Record<string, unknown> = { id: i.id, markers, ...(i.data !== undefined && i.kind !== "reference" ? { data: i.data } : {}) }
+  if (i.kind === "reference") raw.references.push(entry)
+  else raw.objects.push(entry)
+  const check = createRegistry(raw)
+  if (!check.ok) return { ok: false as const, errors: check.errors }
+  ws.write(path, `${JSON.stringify(raw, null, 2)}\n`)
+  return { ok: true as const, markerIds: ids, entry, next: `Print the markers: generate_marker_sheet { "registryPath": "${path}" }` }
+}
+
+// ---- generate_marker_sheet ---------------------------------------------------------------------------------------
+
+export interface SheetInput { outPath: string; registryPath?: string | undefined; ids?: number[] | undefined; sizeMm?: number | undefined; title?: string | undefined }
+
+/** Write a printable PDF (and SVG preview of page 1). Sizes come from the registry when one is given. */
+export function generateMarkerSheet(ws: Workspace, i: SheetInput) {
+  let markers: { id: number; sizeMm: number; label?: string }[]
+  if (i.registryPath) {
+    const r = createRegistry(JSON.parse(ws.read(i.registryPath)))
+    if (!r.ok) return { ok: false as const, errors: r.errors }
+    markers = [...r.registry.markers.values()].sort((a, b) => a.id - b.id).map((m) => ({
+      id: m.id, sizeMm: Math.round(m.size * 10000) / 10, label: `${m.owner}${m.face !== String(m.id) ? ` / ${m.face}` : ""}`,
+    }))
+  } else {
+    if (!i.ids?.length || !i.sizeMm) throw new Error("Give registryPath, or ids and sizeMm")
+    markers = i.ids.map((id) => ({ id, sizeMm: i.sizeMm! }))
+  }
+  const sheet = markerSheet({ markers, title: i.title ?? "Tangible markers (DICT_4X4_50). Print at 100% scale, then measure one marker." })
+  const pdf = ws.write(i.outPath, sheet.pdf)
+  const svg = ws.write(i.outPath.replace(/\.pdf$/i, "") + ".page1.svg", sheet.svgPages[0]!)
+  return { ok: true as const, pdf, svgPreview: svg, pages: sheet.pages, markers: markers.length }
+}
+
+// ---- synthesize_fixture / run_replay ----------------------------------------------------------------------------
+
+export function synthesizeFixture(ws: Workspace, i: { scene: unknown; registryPath?: string | undefined; registry?: unknown; outPath: string }) {
+  const r = createRegistry(rawRegistry(ws, i))
+  if (!r.ok) return { ok: false as const, errors: r.errors }
+  const fixture = synthesize(sceneFromJson(i.scene), r.registry)
+  const path = ws.write(i.outPath, toJsonl(fixture))
+  const seen = new Set(fixture.frames.flatMap((f) => f.markers.map((m) => m.id)))
+  return { ok: true as const, path, frames: fixture.frames.length, markersSeen: [...seen].sort((a, b) => a - b) }
+}
+
+export interface ExpectationJson { name: EventName; object?: string | undefined; fromMs?: number | undefined; toMs?: number | undefined; minConfidence?: number | undefined; maxConfidence?: number | undefined }
+
+const clean = (x: ExpectationJson): Expectation => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined)) as unknown as Expectation
+
+export function runReplay(ws: Workspace, i: { fixturePath: string; registryPath?: string | undefined; registry?: unknown; expect?: ExpectationJson[] | undefined; forbid?: ExpectationJson[] | undefined; thresholds?: unknown }) {
+  const r = createRegistry(rawRegistry(ws, i))
+  if (!r.ok) return { ok: false as const, errors: r.errors }
+  const fixture = parseJsonl(ws.read(i.fixturePath))
+  const run = runFixture(fixture, r.registry, { flushMs: 0, ...(i.thresholds ? { thresholds: i.thresholds as never } : {}) })
+  const problem = checkAll(run.events, (i.expect ?? []).map(clean), (i.forbid ?? []).map(clean))
+  const brief = (e: TangibleEvent) => {
+    const { name, t, confidence, ...rest } = e
+    return { t, name, confidence, ...rest }
+  }
+  return {
+    ok: true as const,
+    passed: problem === null,
+    ...(problem ? { problem } : {}),
+    events: run.events.map(brief),
+    final: run.final.objects.map((o) => ({ id: o.id, present: o.present, focused: o.focused, face: o.face, surfaces: o.surfaces, zones: o.zones })),
+  }
+}
+
+// ---- scaffold_app ------------------------------------------------------------------------------------------------
+
+export interface ScaffoldInput { name: string; preset: keyof typeof presets; goal: string }
+
+/** Create a new app as a composition root (registry + camera + handlers), with a replay test and a Kiro spec. */
+export function scaffoldApp(ws: Workspace, i: ScaffoldInput) {
+  if (!/^[a-z][a-z0-9-]*$/.test(i.name)) throw new Error("name must be kebab-case, for example shelf-inventory")
+  if (!(i.preset in presets)) throw new Error(`preset must be one of ${Object.keys(presets).join(", ")}`)
+  const dir = `apps/${i.name}`
+  if (existsSync(ws.path(dir))) throw new Error(`${dir} already exists`)
+  const files = templateFiles(i)
+  const written = Object.entries(files).map(([p, c]) => ws.write(join(dir, p), c))
+  const tpl = ws.path(".kiro/templates/app-spec")
+  if (existsSync(tpl)) {
+    for (const f of readdirSync(tpl)) {
+      written.push(ws.write(`.kiro/specs/${i.name}/${f}`, readFileSync(join(tpl, f), "utf8").replaceAll("<App name>", i.name).replace("One sentence: who, what problem.", i.goal)))
+    }
+  }
+  return {
+    ok: true as const, written,
+    next: [
+      `Edit ${dir}/src/registry.json (or use register_object) and ${dir}/src/handlers.ts.`,
+      `Describe a test scene in ${dir}/src/scene.json, then run: pnpm vitest run ${dir}`,
+      "Do not change packages/core for this app. If you think you must, name a second use case that needs it.",
+    ],
+  }
+}
+
+function templateFiles(i: ScaffoldInput): Record<string, string> {
+  const P = presets[i.preset]
+  const reference = P.reference === "marker"
+  const registry = {
+    version: 1,
+    objects: [{ id: "item-1", markers: [{ id: 1, size: 0.05 }], data: { label: "Item 1" } }, { id: "item-2", markers: [{ id: 2, size: 0.05 }], data: { label: "Item 2" } }],
+    references: reference ? [{ id: "ref", markers: [{ id: 0, size: 0.08 }], surfaces: [{ id: "surface", size: [1, 1], contactDistance: 0.015 }] }] : [],
+  }
+  const eye = reference ? [0, 0, 0.5] : [0, -0.5, 0]
+  const scene = {
+    name: `${i.name}-basic`,
+    description: "Starter scene: replace with the gestures this app must handle.",
+    camera: P,
+    durationMs: 4000,
+    cameraPath: [{ t: 0, eye, target: [0, 0, 0], up: reference ? [0, 1, 0] : [0, 0, 1] }],
+    things: {
+      ...(reference ? { ref: { keyframes: [{ t: 0, position: [-0.2, 0.1, 0] }] } } : {}),
+      "item-1": { keyframes: [{ t: 0, position: [0, 0, 0], ...(reference ? {} : { axis: [1, 0, 0], angleDeg: 90 }) }] },
+      "item-2": { keyframes: [{ t: 0, position: [0.25, 0, 0], ...(reference ? {} : { axis: [1, 0, 0], angleDeg: 90 }) }, { t: 1500, position: [0.25, 0, 0], ...(reference ? {} : { axis: [1, 0, 0], angleDeg: 90 }) }, { t: 2500, position: [0.06, 0, 0], ...(reference ? {} : { axis: [1, 0, 0], angleDeg: 90 }) }] },
+    },
+  }
+  return {
+    "package.json": `${JSON.stringify({
+      name: `@tangible-app/${i.name}`, version: "0.0.0", private: true, type: "module",
+      scripts: { dev: "vite", build: "vite build", typecheck: "tsc --noEmit" },
+      dependencies: { "@tangible/core": "workspace:*", "@tangible/source-browser": "workspace:*", "@tangible/source-replay": "workspace:*", zod: "^4.0.0" },
+      devDependencies: { vite: "^8.0.0" },
+    }, null, 2)}\n`,
+    "tsconfig.json": `{ "extends": "../../tsconfig.base.json", "compilerOptions": { "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": ["vite/client"] }, "include": ["src"] }\n`,
+    "vite.config.ts": `import { defineConfig } from "vite"\nexport default defineConfig({ worker: { format: "es" }, optimizeDeps: { exclude: ["@techstark/opencv-js"] } })\n`,
+    "index.html": `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${i.name}</title></head>\n<body>\n  <main>\n    <h1>${i.name}</h1>\n    <button id="start" type="button">Start</button>\n    <p id="out" role="status" aria-live="polite"></p>\n    <video id="video" playsinline muted hidden></video>\n  </main>\n  <script type="module" src="./src/main.ts"></script>\n</body>\n</html>\n`,
+    "src/registry.json": `${JSON.stringify(registry, null, 2)}\n`,
+    "src/scene.json": `${JSON.stringify(scene, null, 2)}\n`,
+    "src/data.ts": `import { z } from "zod"\n\n/** Schema of the \`data\` field of each object in this app's registry. */\nexport const dataSchema = z.object({ label: z.string().min(1) })\nexport type ItemData = z.infer<typeof dataSchema>\n`,
+    "src/handlers.ts": `import type { Tangible } from "@tangible/core"
+import type { ItemData } from "./data.js"
+
+/** Everything this app does with core events. Output is injected so tests can observe it without a browser. */
+export interface Output {
+  show(text: string): void
+}
+
+export function wireHandlers(t: Tangible, out: Output): void {
+  const label = (id: string) => (t.registry.objects.get(id)?.data as ItemData | undefined)?.label ?? id
+  t.on("appear", (e) => out.show(\`\${label(e.object)} appeared\`))
+  t.on("near", (e) => out.show(\`\${label(e.a)} is near \${label(e.b)}\`))
+  // Never guess: the core says when it is not sure; decide here what to tell the user.
+  t.on("uncertain", (e) => out.show(\`Not sure about \${label(e.object)}\`))
+}
+`,
+    "src/main.ts": `import { createTangible, preset } from "@tangible/core"
+import { browserCamera, systemClock } from "@tangible/source-browser"
+import { dataSchema } from "./data.js"
+import { wireHandlers } from "./handlers.js"
+import registry from "./registry.json"
+
+const out = document.getElementById("out")!
+document.getElementById("start")!.addEventListener("click", async () => {
+  const camera = browserCamera({ video: document.getElementById("video") as HTMLVideoElement })
+  const t = await createTangible({ registry, registryOptions: { dataSchema }, camera: preset("${i.preset}"), source: camera, clock: systemClock(), autoStart: false })
+  wireHandlers(t, { show: (text) => { out.textContent = text } })
+  await t.start()
+})
+`,
+    "src/app.test.ts": `import { describe, expect, it } from "vitest"
+import { createTangible, loadRegistry } from "@tangible/core"
+import { sceneFromJson, synthesize } from "@tangible/core/testing"
+import { replaySource, VirtualClock } from "@tangible/source-replay"
+import { dataSchema } from "./data.js"
+import { wireHandlers } from "./handlers.js"
+import registryJson from "./registry.json"
+import sceneJson from "./scene.json"
+
+describe("${i.name} (replay, no camera)", () => {
+  it("reacts to the starter scene", async () => {
+    const registry = loadRegistry(registryJson, { dataSchema })
+    const fixture = synthesize(sceneFromJson(sceneJson), registry)
+    const clock = new VirtualClock()
+    const t = await createTangible({ registry, camera: fixture.header.camera, source: replaySource(fixture, clock), clock, autoStart: false })
+    const shown: string[] = []
+    wireHandlers(t, { show: (s) => shown.push(s) })
+    await t.start()
+    expect(shown).toContain("Item 1 appeared")
+    expect(shown).toContain("Item 1 is near Item 2")
+    expect(shown.filter((s) => s.startsWith("Not sure"))).toEqual([])
+  })
+})
+`,
+  }
+}
