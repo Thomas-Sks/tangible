@@ -20,7 +20,9 @@
     "validate:registry": "tsx scripts/validate-registries.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
     "e2e": "pnpm --filter @tangible/devtools e2e && pnpm --filter @tangible-app/card-game e2e",
-    "mcp": "tsx packages/mcp/src/server.ts"
+    "mcp": "tsx packages/mcp/src/server.ts",
+    "game": "pnpm --filter @tangible-app/card-game play",
+    "game:cards": "pnpm --filter @tangible-app/card-game print:cards"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
