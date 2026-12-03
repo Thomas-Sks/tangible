@@ -1,0 +1,15 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Sid": "Stack", "Effect": "Allow", "Action": ["cloudformation:*"], "Resource": ["arn:aws:cloudformation:eu-north-1:335386869898:stack/tangible-demo/*", "arn:aws:cloudformation:eu-north-1:aws:transform/*"] },
+    { "Sid": "StackRead", "Effect": "Allow", "Action": ["cloudformation:ValidateTemplate", "cloudformation:GetTemplateSummary"], "Resource": "*" },
+    { "Sid": "Bucket", "Effect": "Allow", "Action": ["s3:CreateBucket", "s3:DeleteBucket", "s3:PutBucket*", "s3:GetBucket*", "s3:DeleteBucketPolicy", "s3:PutEncryptionConfiguration", "s3:GetEncryptionConfiguration", "s3:ListBucket", "s3:PutObject", "s3:GetObject", "s3:DeleteObject"], "Resource": ["arn:aws:s3:::tangible-demo-*", "arn:aws:s3:::tangible-demo-*/*"] },
+    { "Sid": "Cdn", "Effect": "Allow", "Action": ["cloudfront:CreateDistribution", "cloudfront:UpdateDistribution", "cloudfront:DeleteDistribution", "cloudfront:GetDistribution", "cloudfront:GetDistributionConfig", "cloudfront:TagResource", "cloudfront:CreateInvalidation", "cloudfront:GetInvalidation", "cloudfront:CreateOriginAccessControl", "cloudfront:GetOriginAccessControl", "cloudfront:UpdateOriginAccessControl", "cloudfront:DeleteOriginAccessControl", "cloudfront:ListOriginAccessControls"], "Resource": "*" },
+    { "Sid": "Table", "Effect": "Allow", "Action": ["dynamodb:CreateTable", "dynamodb:DeleteTable", "dynamodb:DescribeTable", "dynamodb:UpdateTable", "dynamodb:UpdateTimeToLive", "dynamodb:DescribeTimeToLive", "dynamodb:TagResource"], "Resource": "arn:aws:dynamodb:eu-north-1:335386869898:table/tangible-demo-*" },
+    { "Sid": "Function", "Effect": "Allow", "Action": ["lambda:CreateFunction", "lambda:DeleteFunction", "lambda:GetFunction", "lambda:GetFunctionConfiguration", "lambda:UpdateFunctionCode", "lambda:UpdateFunctionConfiguration", "lambda:AddPermission", "lambda:RemovePermission", "lambda:TagResource"], "Resource": "arn:aws:lambda:eu-north-1:335386869898:function:tangible-demo-*" },
+    { "Sid": "Role", "Effect": "Allow", "Action": ["iam:CreateRole", "iam:DeleteRole", "iam:GetRole", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:GetRolePolicy", "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:TagRole"], "Resource": "arn:aws:iam::335386869898:role/tangible-demo-*" },
+    { "Sid": "PassRole", "Effect": "Allow", "Action": "iam:PassRole", "Resource": "arn:aws:iam::335386869898:role/tangible-demo-*", "Condition": { "StringEquals": { "iam:PassedToService": "lambda.amazonaws.com" } } },
+    { "Sid": "Api", "Effect": "Allow", "Action": ["apigateway:POST", "apigateway:GET", "apigateway:PATCH", "apigateway:DELETE", "apigateway:PUT", "apigateway:TagResource"], "Resource": "arn:aws:apigateway:eu-north-1::/apis*" },
+    { "Sid": "Logs", "Effect": "Allow", "Action": ["logs:CreateLogGroup", "logs:DeleteLogGroup", "logs:PutRetentionPolicy", "logs:DescribeLogGroups", "logs:TagResource", "logs:TagLogGroup"], "Resource": "*" }
+  ]
+}

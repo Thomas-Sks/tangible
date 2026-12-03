@@ -22,4 +22,4 @@ We do not sell "marker 7 detected". We sell "the object was picked up", "A is ne
 7. Near-zero cost: a browser and printed paper.
 
 ## Hard "no" list
-No hand/body/face tracking. No SLAM or markerless AR. No own ArUco detection (use OpenCV.js). No backend required. No image leaves the device. No invented events: when in doubt emit `uncertain` or `ambiguous`.
+No hand/body/face tracking. No SLAM or markerless AR. No own ArUco detection (use OpenCV.js). No backend required. No image leaves the device, with one documented, opt-in exception: the phone-as-camera demo mode streams the phone's video directly to the user's own screen over the local network (WebRTC). The optional AWS relay only exchanges connection messages, never images. No invented events: when in doubt emit `uncertain` or `ambiguous`.

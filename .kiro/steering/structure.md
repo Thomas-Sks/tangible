@@ -15,10 +15,12 @@ packages/
   motion-device/   DeviceMotion -> MotionInput (gravity in the camera frame)
   three/           Three.js anchoring, OpenCV -> Three.js conversion, intrinsics -> camera
   devtools/        marker sheet PDF/SVG, debug overlay, live page (camera, recorder, replay viewer), E2E
+  source-phone/    phone rear camera -> WebRTC -> screen (MediaStream for source-browser); local pairing relay
   mcp/             MCP server used by the Kiro Power
 apps/              one folder per app (composition roots), created with scaffold_app
 fixtures/          scenes/ (matrix-*, ghost-*), data/ (generated JSONL), harness
 power/             Kiro Power: plugin.json, mcp.json, skills/, dev.kiro/ (INSTRUCTIONS + synced steering)
+infra/             optional AWS demo stack (CloudFront + S3 site, WebSocket pairing relay)
 scripts/           lint-core (vocabulary, purity), hook-run, sync-power, validate-registries
 .kiro/             steering, specs, hooks, templates/app-spec
 ```
