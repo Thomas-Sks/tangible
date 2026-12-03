@@ -7,7 +7,7 @@ run("node", ["infra/build-template.mjs"])
 run("aws", ["cloudformation", "deploy", "--stack-name", "tangible-demo", "--template-file", "infra/dist/template.yaml", "--capabilities", "CAPABILITY_IAM", "--tags", "project=tangible"])
 const out = Object.fromEntries(JSON.parse(aws("cloudformation", "describe-stacks", "--stack-name", "tangible-demo", "--query", "Stacks[0].Outputs", "--output", "json")).map((o) => [o.OutputKey, o.OutputValue]))
 run("pnpm", ["--filter", "@tangible-app/card-game", "build"], { VITE_SIGNALING_URL: out.SignalingUrl })
-run("pnpm", ["--filter", "@tangible-app/talking-objects", "build"])
+run("pnpm", ["--filter", "@tangible-app/talking-objects", "build"], { VITE_TALKING_API: out.TalkingApiUrl })
 // Card game at the root, Talking Objects under /talking-objects/.
 run("aws", ["s3", "sync", "apps/card-game/dist", `s3://${out.SiteBucket}`, "--delete", "--exclude", "talking-objects/*"])
 run("aws", ["s3", "sync", "apps/talking-objects/dist", `s3://${out.SiteBucket}/talking-objects`, "--delete"])
