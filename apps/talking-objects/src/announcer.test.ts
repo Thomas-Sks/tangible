@@ -1,60 +1,67 @@
 import { describe, expect, it } from "vitest"
 import { PHRASES } from "./phrases.js"
-import { head, held, label, listen, lying } from "./testing.js"
+import { head, held, listen, PHONE, product, standing } from "./testing.js"
 
-const labels = new Map([[3, label("Paracetamol 1000", "Morning and evening")], [4, label("Ibuprofen 400")]])
-const NEAR: [number, number, number] = [0, 0.03, 0.38] // held in front, just below eye level, 38 cm
+const used = new Set<number>()
+const doliprane = product("Doliprane 1000", "box", used, { note: "Morning and evening" })
+const ibuprofen = product("Ibuprofen 400", "box", used)
+const syrup = product("Cough syrup", "bottle", used, { diameterMm: 55 })
+const drops = product("Eye drops", "small", used)
+const all = [doliprane, ibuprofen, syrup, drops]
+const HAND: [number, number, number] = [0, 0.1, 0.32] // in the hand, below eye level, 32 cm
 const texts = (r: { said: Array<{ text: string }> }) => r.said.map((s) => s.text)
 
-describe("Talking Objects, replayed with a head-mounted camera", () => {
+describe("Talking Objects with the glasses camera (504 x 896)", () => {
   for (const realism of [false, true]) {
     const tag = realism ? " (realism: hand occlusion, blur)" : ""
-
-    it(`picking up a box says its name and note, once${tag}`, async () => {
+    it(`picking up a box says its name and note once, with its stored voice${tag}`, async () => {
       const cam = head()
-      const r = await listen({ 3: held(cam, [{ t: 0, at: [0.25, 0.35, 0.7] }, { t: 1000, at: [0.25, 0.35, 0.7] }, { t: 1800, at: NEAR }], [[1000, 6000]]) }, cam, 6000, labels, { realism })
-      expect(texts(r)).toEqual(["Paracetamol 1000. Morning and evening"])
+      const r = await listen(all, { [doliprane.id]: held(cam, [{ t: 0, at: [0.25, 0.4, 0.7] }, { t: 1000, at: [0.25, 0.4, 0.7] }, { t: 1800, at: HAND }], [[1000, 6000]]) }, cam, 6000, { realism })
+      expect(r.said).toEqual([{ t: expect.any(Number), text: "Doliprane 1000. Morning and evening", audioFor: doliprane.id }])
     })
-
-    it(`turning the box over while holding it does not repeat the name${tag}`, async () => {
+    it(`turning a bottle in the hand says it once (band of stickers around it)${tag}`, async () => {
       const cam = head()
-      const r = await listen({ 3: held(cam, [{ t: 0, at: NEAR }, { t: 2000, at: NEAR }, { t: 2600, at: NEAR, flip: 1 }, { t: 6000, at: NEAR, flip: 1 }]) }, cam, 6000, labels, { realism })
-      expect(texts(r)).toEqual(["Paracetamol 1000. Morning and evening"])
+      const r = await listen(all, { [syrup.id]: held(cam, [{ t: 0, at: HAND }, { t: 1500, at: HAND }, { t: 4500, at: HAND, turnDeg: 200 }]) }, cam, 6000, { realism })
+      expect(texts(r)).toEqual(["Cough syrup"])
     })
   }
 
-  it("two boxes held together: both names, never one alone", async () => {
+  it("a small vial with a 15 mm sticker on the cap is read when held close", async () => {
     const cam = head()
-    const r = await listen({
-      3: held(cam, [{ t: 0, at: [-0.05, 0.03, 0.38] }]),
-      4: held(cam, [{ t: 0, at: [0.06, 0.03, 0.38] }]),
-    }, cam, 3000, labels)
-    expect(texts(r)).toEqual([PHRASES.two(["Paracetamol 1000", "Ibuprofen 400"])])
+    const r = await listen(all, { [drops.id]: held(cam, [{ t: 0, at: [0, 0.06, 0.24] }]) }, cam, 3000)
+    expect(texts(r)).toEqual(["Eye drops"])
   })
 
-  it("a box held too far away: asks to bring it closer, never says a name", async () => {
-    const cam = head()
-    const r = await listen({ 3: held(cam, [{ t: 0, at: [0, 0.1, 0.95] }]) }, cam, 4000, labels)
-    expect(texts(r).length).toBeGreaterThan(0)
-    expect(texts(r).every((s) => s === PHRASES.tooFar || s === PHRASES.notRecognised)).toBe(true)
+  it("products on a shelf in front of the user are never announced, even well detected and centred", async () => {
+    const cam = head([{ t: 0, yawDeg: -15 }, { t: 6000, yawDeg: 15 }, { t: 12000, yawDeg: 0 }])
+    const r = await listen(all, { [doliprane.id]: standing([0.05, 0.75, 1.35]), [ibuprofen.id]: standing([-0.1, 0.8, 1.35]), [syrup.id]: standing([0.15, 0.7, 1.3]) }, cam, 12000, { intrinsics: PHONE })
+    expect(r.said).toEqual([])
   })
 
-  it("putting the box down and picking it up again after a while says it again", async () => {
+  it("a product on the shelf is announced only once it is taken in the hand", async () => {
     const cam = head()
-    const r = await listen({ 3: held(cam, [{ t: 0, at: NEAR }], [[0, 2000], [5000, 8000]]) }, cam, 8000, labels)
-    expect(texts(r)).toEqual(["Paracetamol 1000. Morning and evening", "Paracetamol 1000. Morning and evening"])
+    const shelf = standing([0.05, 0.75, 1.35])
+    const inHand = held(cam, [{ t: 0, at: [0, 0.05, 0.32] }]) // phone camera is landscape: the hand sits a little higher in view
+    const r = await listen(all, { [ibuprofen.id]: (t) => (t < 3000 ? shelf(t) : inHand(t)) }, cam, 6000, { intrinsics: PHONE })
+    expect(r.said.map((s) => [s.text, s.t >= 3000])).toEqual([["Ibuprofen 400", true]])
   })
 
-  it("an unlabelled box says so", async () => {
+  it("two products held together: both names, never one alone", async () => {
     const cam = head()
-    const r = await listen({ 7: held(cam, [{ t: 0, at: NEAR }]) }, cam, 3000, labels)
-    expect(texts(r)).toEqual([PHRASES.unlabelled])
+    const r = await listen(all, { [doliprane.id]: held(cam, [{ t: 0, at: [-0.06, 0.1, 0.32] }]), [ibuprofen.id]: held(cam, [{ t: 0, at: [0.07, 0.1, 0.32] }]) }, cam, 3000)
+    expect(texts(r)).toEqual([PHRASES.two(["Doliprane 1000", "Ibuprofen 400"])])
   })
 
-  it("looking around a room with boxes on a shelf: no name, and a soft 'listening' sound after 20 s", async () => {
+  it("putting it down and picking it up again later says it again", async () => {
+    const cam = head()
+    const r = await listen(all, { [doliprane.id]: held(cam, [{ t: 0, at: HAND }], [[0, 2000], [5000, 8000]]) }, cam, 8000)
+    expect(texts(r)).toEqual(["Doliprane 1000. Morning and evening", "Doliprane 1000. Morning and evening"])
+  })
+
+  it("nothing said for 20 s while looking around: a soft 'listening' sound", async () => {
     const cam = head([{ t: 0, yawDeg: -40 }, { t: 12000, yawDeg: 40 }, { t: 24000, yawDeg: -40 }])
-    const r = await listen({ 3: lying([1.5, 2.5, 0.9]), 4: lying([-1.6, 2.4, 0.9]) }, cam, 24000, labels)
-    expect(r.said).toEqual([]) // nothing is said about boxes merely seen around the room
+    const r = await listen(all, { [doliprane.id]: standing([1.5, 2.5, 0.9]) }, cam, 24000)
+    expect(r.said).toEqual([])
     expect(r.earcons.some((e) => e.text === "idle" && e.t >= 19000)).toBe(true)
   })
 })

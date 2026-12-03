@@ -34,6 +34,11 @@ describe("confidence is monotonic (R8.1)", () => {
       }))
     })
   }
+  it("ramps are configuration: a 30 px marker is fully confident with ramps tuned for small stickers", () => {
+    const e = { cosGrazing: 1, sidePx: 30, blur: 0, ambiguity: 0, jitter: 0 }
+    expect(confidence(e, false, 0.7)).toBeLessThan(0.4)
+    expect(confidence(e, false, 0.7, { sidePx: [12, 28], cosGrazing: [0.15, 0.5] })).toBe(1)
+  })
   it("is capped when intrinsics are only estimated", () => {
     expect(confidence({ cosGrazing: 1, sidePx: 200, blur: 0, ambiguity: 0, jitter: 0 }, true, 0.7)).toBe(0.7)
   })

@@ -283,8 +283,9 @@ export class Engine {
     // The planar pose ambiguity is about the marker's tilt, not its position. Position-based events use a
     // confidence without it; rotation-based events (rotated, tilted) use the full confidence.
     const cap = this.th.confidence.estimatedIntrinsicsCap
-    const conf = confidence({ ...ev, ambiguity: 0 }, this.estimated, cap)
-    const confRot = confidence(ev, this.estimated, cap)
+    const ramps = this.th.confidence.ramps
+    const conf = confidence({ ...ev, ambiguity: 0 }, this.estimated, cap, ramps)
+    const confRot = confidence(ev, this.estimated, cap, ramps)
     tr.conf = conf
     tr.ambiguity = ambiguity
 
@@ -357,7 +358,8 @@ export class Engine {
   private detectFocus(id: string, tr: Track, m: MarkerObservation, conf: number, amb: number, t: number): void {
     const f = this.th.focus
     const inZone = m.centre[0] >= f.zone.x[0] && m.centre[0] <= f.zone.x[1] && m.centre[1] >= f.zone.y[0] && m.centre[1] <= f.zone.y[1]
-    const cond = m.sizeFrac >= f.minSize && inZone
+    const near = f.maxDistance === undefined || vec3.norm(m.pose.position) <= f.maxDistance
+    const cond = m.sizeFrac >= f.minSize && inZone && near
     if (cond) {
       tr.focus.lost = null
       if (!tr.focus.active) {

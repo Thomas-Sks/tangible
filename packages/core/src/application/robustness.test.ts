@@ -111,4 +111,16 @@ describe("robustness (external review)", () => {
       expect(quat.angle(quat.mul(quat.conjugate(last!.rotation), truth.rotation))).toBeLessThan((8 * Math.PI) / 180)
     })
   })
+
+  it("focus.maxDistance: a well-detected object beyond reach is never in focus, the same object within reach is", () => {
+    const reg = loadRegistry({ version: 1, objects: [{ id: "a", markers: [{ id: 1, size: 0.02 }] }] })
+    const cam = lookAt([0, 0, 0], [0, 1, 0], [0, 0, 1])
+    const at = (d: number) => ({ position: [0, d, -0.03] as const, rotation: facingY })
+    const s: Scene = { name: "reach", intrinsics: k, camera: preset("egocentric"), fps: 30, durationMs: 4000, noisePx: 0.3, cameraPose: still(cam),
+      things: { a: keyframes([{ t: 0, pose: at(0.8) }, { t: 1800, pose: at(0.8) }, { t: 2000, pose: at(0.35) }]) } }
+    const ev = runFixture(synthesize(s, reg), reg, { flushMs: 0, thresholds: { focus: { minSize: 0, maxDistance: 0.45 } } }).events
+    const focus = named(ev, "focus") as Array<{ t: number }>
+    expect(focus.length).toBe(1)
+    expect(focus[0]!.t).toBeGreaterThan(2000)
+  })
 })

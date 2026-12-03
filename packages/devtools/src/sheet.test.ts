@@ -4,14 +4,14 @@ import { createMarkerDetector } from "@tangible/source-browser/detector"
 import { markerCells, markerSheet } from "./sheet.js"
 
 describe("marker sheet", () => {
-  it("every DICT_4X4_50 marker we draw is decoded by OpenCV with the same id", async () => {
+  it("every DICT_4X4_250 marker we draw is decoded by OpenCV (DICT_4X4_250) with the same id", async () => {
     const { cv } = await loadOpenCvNode()
     const c = cv as any
-    const detector = createMarkerDetector(cv)
+    const detector = createMarkerDetector(cv, { dictionary: "DICT_4X4_250" })
     const CELL = 12, PAD = 24, S = 6 * CELL + 2 * PAD
-    for (let id = 0; id < 50; id++) {
+    for (let id = 0; id < 250; id++) {
       const img = new c.Mat(S, S, c.CV_8UC1, new c.Scalar(255))
-      markerCells(id).forEach((row, r) => row.forEach((black, col) => {
+      markerCells(id, "DICT_4X4_250").forEach((row, r) => row.forEach((black, col) => {
         if (black) c.rectangle(img, new c.Point(PAD + col * CELL, PAD + r * CELL), new c.Point(PAD + (col + 1) * CELL - 1, PAD + (r + 1) * CELL - 1), new c.Scalar(0), -1)
       }))
       const ids = detector.detectGray(img).map((d) => d.id)
@@ -40,6 +40,8 @@ describe("marker sheet", () => {
 
   it("rejects ids outside the dictionary and markers too large for the page", () => {
     expect(() => markerCells(50)).toThrow(/0..49/)
+    expect(() => markerCells(250, "DICT_4X4_250")).toThrow(/0..249/)
+    expect(() => markerCells(1, "DICT_5X5_50")).toThrow(/support/)
     expect(() => markerSheet({ markers: [{ id: 1, sizeMm: 400 }] })).toThrow(/does not fit/)
   })
 })

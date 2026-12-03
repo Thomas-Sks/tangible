@@ -8,7 +8,11 @@ export interface CameraConfig {
 export interface Thresholds {
   readonly appear: { readonly minFrames: number; readonly ofLast: number }
   readonly disappearMs: number
-  readonly focus: { readonly minSize: number; readonly zone: { readonly x: readonly [number, number]; readonly y: readonly [number, number] }; readonly stableMs: number; readonly unfocusMs: number }
+  /**
+   * `minSize`: apparent size (fraction of the image). `maxDistance` (metres, optional): the object must also be at
+   * most this far from the camera, which works for any sticker size ("within reach").
+   */
+  readonly focus: { readonly minSize: number; readonly maxDistance?: number; readonly zone: { readonly x: readonly [number, number]; readonly y: readonly [number, number] }; readonly stableMs: number; readonly unfocusMs: number }
   /** An object is stable when, over the last `ms`, it stayed within `radius` metres and `rotDeg` degrees of its current pose. */
   readonly stable: { readonly radius: number; readonly rotDeg: number; readonly ms: number }
   readonly moved: { readonly distance: number }
@@ -29,7 +33,8 @@ export interface Thresholds {
   readonly surface: { readonly stableMs: number }
   readonly zone: { readonly stableMs: number; readonly margin: number }
   readonly near: { readonly near: number; readonly apart: number }
-  readonly confidence: { readonly min: number; readonly ambiguityLimit: number; readonly uncertainCooldownMs: number; readonly estimatedIntrinsicsCap: number }
+  /** `ramps`: where size and viewing angle reach full confidence (small stickers, low-resolution cameras). */
+  readonly confidence: { readonly min: number; readonly ambiguityLimit: number; readonly uncertainCooldownMs: number; readonly estimatedIntrinsicsCap: number; readonly ramps: { readonly sidePx: readonly [number, number]; readonly cosGrazing: readonly [number, number] } }
   readonly disambiguation: { readonly continuityPxPerDeg: number; readonly historyMs: number }
   readonly filter: OneEuroConfig
   readonly tickMs: number
@@ -48,7 +53,7 @@ export const defaultThresholds: Thresholds = {
   surface: { stableMs: 300 },
   zone: { stableMs: 150, margin: 0.01 },
   near: { near: 0.1, apart: 0.15 },
-  confidence: { min: 0.4, ambiguityLimit: 0.6, uncertainCooldownMs: 1000, estimatedIntrinsicsCap: 0.7 },
+  confidence: { min: 0.4, ambiguityLimit: 0.6, uncertainCooldownMs: 1000, estimatedIntrinsicsCap: 0.7, ramps: { sidePx: [20, 60], cosGrazing: [0.15, 0.5] } },
   disambiguation: { continuityPxPerDeg: 0.15, historyMs: 1000 },
   filter: defaultOneEuro,
   tickMs: 100,

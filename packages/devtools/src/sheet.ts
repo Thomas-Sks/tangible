@@ -1,4 +1,6 @@
-import { DICT_4X4_50_BITS } from "./dict-4x4-50.js"
+import { DICT_4X4_250_BITS } from "./dict-4x4-50.js"
+
+const SIZES: Readonly<Record<string, number>> = { DICT_4X4_50: 50, DICT_4X4_100: 100, DICT_4X4_250: 250 }
 
 export interface SheetMarker {
   readonly id: number
@@ -25,9 +27,10 @@ const GRID = 6 // 4x4 data + 1 black border cell each side
 
 /** Cell matrix (6x6, true = black) of a marker. Throws for unsupported dictionaries or ids. */
 export function markerCells(id: number, dictionary = "DICT_4X4_50"): boolean[][] {
-  if (dictionary !== "DICT_4X4_50") throw new Error(`Marker sheets support DICT_4X4_50 only for now (got ${dictionary}).`)
-  const bits = DICT_4X4_50_BITS[id]
-  if (bits === undefined) throw new Error(`Marker id ${id} is outside DICT_4X4_50 (0..49).`)
+  const size = SIZES[dictionary]
+  if (size === undefined) throw new Error(`Marker sheets support DICT_4X4_50, DICT_4X4_100 and DICT_4X4_250 only (got ${dictionary}).`)
+  const bits = id >= 0 && id < size ? DICT_4X4_250_BITS[id] : undefined
+  if (bits === undefined) throw new Error(`Marker id ${id} is outside ${dictionary} (0..${size - 1}).`)
   return Array.from({ length: GRID }, (_, r) =>
     Array.from({ length: GRID }, (_, c) => r === 0 || c === 0 || r === GRID - 1 || c === GRID - 1 || bits[(r - 1) * 4 + (c - 1)] === "0"))
 }

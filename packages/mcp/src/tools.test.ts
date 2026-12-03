@@ -26,7 +26,7 @@ describe("MCP tools", () => {
 
   it("marker sheets refuse a dictionary they cannot draw instead of printing wrong markers", () => {
     ws.write("registries/five.json", JSON.stringify({ version: 1, dictionary: "DICT_5X5_50", objects: [{ id: "a", markers: [{ id: 1, size: 0.05 }] }] }))
-    expect(() => generateMarkerSheet(ws, { registryPath: "registries/five.json", outPath: "print/five.pdf" })).toThrow(/DICT_4X4_50 only/)
+    expect(() => generateMarkerSheet(ws, { registryPath: "registries/five.json", outPath: "print/five.pdf" })).toThrow(/support DICT_4X4_50, DICT_4X4_100 and DICT_4X4_250 only/)
   })
 
   it("lists every event with its description", () => {
