@@ -359,12 +359,13 @@ export class Engine {
       return { rel, twistDeg: Math.atan2(Math.sin(tw), Math.cos(tw)) * RAD }
     }
     if (this.th.rotated.mode === "step") {
-      // Notches every angleDeg of twist about the object's own z axis, like a dial. A notch is reached at 75 % of
-      // the spacing (hysteresis), so a quarter turn back always returns to the previous notch.
+      // Notches every angleDeg of twist about the object's own z axis, like a dial. A notch is reached at `notchAt` of
+      // the spacing (hysteresis, default 75 %), so a quarter turn back always returns to the previous notch.
       if (tr.stepRot) tr.twistTotal += twistOf(tr.stepRot).twistDeg
       tr.stepRot = p.rotation
       const step = this.th.rotated.angleDeg
-      const dir = tr.twistTotal > (tr.notch + 0.75) * step ? 1 : tr.twistTotal < (tr.notch - 0.75) * step ? -1 : 0
+      const at = this.th.rotated.notchAt
+      const dir = tr.twistTotal > (tr.notch + at) * step ? 1 : tr.twistTotal < (tr.notch - at) * step ? -1 : 0
       if (dir !== 0 && this.gate("rotated", id, confRot, amb, t)) {
         tr.notch += dir
         this.emit("rotated", t, confRot, { object: id, angleDeg: step, axis: [0, 0, dir], twistDeg: dir * step, frame: this.frameId })
