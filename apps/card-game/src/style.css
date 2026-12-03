@@ -116,3 +116,13 @@ button.big { font: 400 1.9rem/1 "Creepster", system-ui, sans-serif; letter-spaci
 .rec { position: fixed; right: 1vw; bottom: 1vh; padding: 0.4rem 0.8rem; border-radius: 999px; background: #8b0016; color: #fff; font-weight: 700; z-index: 5; }
 .hud-help.warn { color: #1a0a00; background: var(--pumpkin); font-weight: 700; animation: pulse-warn 1s infinite alternate; }
 @keyframes pulse-warn { from { opacity: 0.75; } to { opacity: 1; } }
+
+/* Phone camera page */
+body.phone { overflow: auto; }
+body.phone main { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8rem; padding: 1.2rem; text-align: center; }
+body.phone video { width: min(92vw, 30rem); aspect-ratio: 16 / 9; background: #000; border-radius: 12px; border: 2px solid var(--ghost); object-fit: cover; }
+
+/* Pairing panel on the start screen */
+.pair { display: flex; gap: 1.2rem; align-items: center; background: rgba(29, 16, 54, 0.92); border: 2px solid var(--ghost); border-radius: 16px; padding: 1rem 1.2rem; text-align: left; }
+.pair img { width: 180px; height: 180px; border-radius: 8px; background: #fff; padding: 6px; }
+.pair code { font-size: 1.4rem; letter-spacing: 0.15em; color: var(--pumpkin); }

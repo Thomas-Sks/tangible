@@ -17,14 +17,17 @@
     "@tangible/core": "workspace:*",
     "@tangible/devtools": "workspace:*",
     "@tangible/source-browser": "workspace:*",
+    "@tangible/source-phone": "workspace:*",
     "@tangible/source-replay": "workspace:*",
     "@tangible/three": "workspace:*",
+    "qrcode": "^1.5.4",
     "three": "^0.187.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
+    "@types/qrcode": "^1.5.6",
     "@types/three": "^0.187.0",
     "fast-check": "^4.11.0",
     "tsx": "^4.23.15",

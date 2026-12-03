@@ -21,10 +21,20 @@
       <p class="sub">Two paper cards. Two Halloween monsters. One table.</p>
       <div class="actions">
         <button id="btn-start" class="big" type="button">Start</button>
+        <button id="btn-phone" type="button">Use my phone as camera</button>
         <button id="btn-print" type="button">Print the cards</button>
         <button id="btn-howto" type="button">How to play</button>
       </div>
       <p class="hint">Point the camera down at the table. Keyboard: Enter to start, H for help, M to mirror the view, T for tracking info, R to record a session.</p>
+      <div id="pair" class="pair" hidden>
+        <img id="pair-qr" alt="QR code to open the phone camera page" />
+        <div>
+          <p><strong>Scan with your phone</strong> (same Wi-Fi), then tap “Start camera”.</p>
+          <p>Room <code id="pair-room"></code></p>
+          <p id="pair-status" role="status" aria-live="polite"></p>
+          <p class="hint"><a id="pair-link" href="#" target="_blank" rel="noopener">Open the phone link</a></p>
+        </div>
+      </div>
       <p id="start-error" class="error" role="alert"></p>
     </section>
 

@@ -15,6 +15,11 @@ export interface BrowserCameraOptions {
   readonly video?: HTMLVideoElement
   /** Time source in ms; defaults to performance.now. */
   readonly now?: () => number
+  /**
+   * Use this video stream instead of the local camera, for example a phone camera received over WebRTC,
+   * a canvas capture or a video file. Called on start().
+   */
+  readonly stream?: () => Promise<MediaStream>
   /** Called with detection timing, for devtools. */
   readonly onStats?: (s: { readonly detectMs: number; readonly fps: number }) => void
 }
@@ -70,13 +75,18 @@ export function browserCamera(opts: BrowserCameraOptions = {}): BrowserCamera {
     subscribe(cb): Unsubscribe { listeners.add(cb); return () => { listeners.delete(cb) } },
     async start() {
       if (running) return
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera API unavailable: use HTTPS (or localhost) and a recent browser.")
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: opts.facingMode ?? "environment", width: { ideal: opts.width ?? 1280 }, height: { ideal: opts.height ?? 720 } },
-      })
+      if (opts.stream) stream = await opts.stream()
+      else {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera API unavailable: use HTTPS (or localhost) and a recent browser.")
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: opts.facingMode ?? "environment", width: { ideal: opts.width ?? 1280 }, height: { ideal: opts.height ?? 720 } },
+        })
+      }
       video.srcObject = stream
       await video.play()
+      // A remote stream may need a moment before its first frame gives the size.
+      for (let i = 0; i < 100 && (!video.videoWidth || !video.videoHeight); i++) await new Promise((r) => setTimeout(r, 50))
       const w = video.videoWidth, h = video.videoHeight
       k = opts.intrinsics && opts.intrinsics.width === w && opts.intrinsics.height === h ? opts.intrinsics : intrinsicsFromFov(w, h, opts.hfovDeg ?? 65)
       canvas = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h })

@@ -11,6 +11,9 @@ import { connect, InputInterpreter } from "./input.js"
 import { printCards } from "./print.js"
 import { Stage } from "./render/scene.js"
 import { CAPTIONS, Sfx, type Sound } from "./sfx.js"
+import QRCode from "qrcode"
+import { newRoomCode, receivePhoneStream, type LinkStatus } from "@tangible/source-phone"
+import { SIGNALING_URL } from "./config.js"
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const stageEl = $("stage"), video = $<HTMLVideoElement>("video"), floaters = $("floaters")
@@ -89,13 +92,13 @@ function onEffect(e: Effect): void {
   }
 }
 
-async function start(): Promise<void> {
+async function start(remote?: () => Promise<MediaStream>): Promise<void> {
   if (started) return
   started = true
   sfx.unlock()
   $("start-error").textContent = ""
   try {
-    const camera = browserCamera({ video, width: 1280, height: 720, onStats: (st) => { stats = st } })
+    const camera = browserCamera({ video, width: 1280, height: 720, onStats: (st) => { stats = st }, ...(remote ? { stream: remote } : {}) })
     // Pass-through so a session can be recorded (R key) and replayed later without a camera.
     const source: DetectionInput = {
       subscribe: (cb) => camera.subscribe((f: DetectionFrame) => {
@@ -219,6 +222,24 @@ function toggleHowto(show = $("screen-howto").hidden): void {
 }
 
 $("btn-start").addEventListener("click", () => void start())
+
+const PAIR_TEXT: Record<LinkStatus, string> = {
+  connecting: "Connecting to the pairing service…", "waiting-for-peer": "Waiting for your phone…", negotiating: "Phone found, connecting…",
+  connected: "Phone connected!", disconnected: "Phone disconnected.", "room-full": "Room busy, reload the page.", failed: "Connection failed: are both devices on the same Wi-Fi?",
+}
+$("btn-phone").addEventListener("click", async () => {
+  if (started) return
+  sfx.unlock()
+  const room = newRoomCode()
+  const url = `${location.origin}${location.pathname.replace(/[^/]*$/, "")}phone.html?room=${room}`
+  $<HTMLImageElement>("pair-qr").src = await QRCode.toDataURL(url, { margin: 1, width: 360, color: { dark: "#120a22", light: "#ffffff" } })
+  $("pair-room").textContent = room
+  $<HTMLAnchorElement>("pair-link").href = url
+  $("pair").hidden = false
+  const link = receivePhoneStream({ signalingUrl: SIGNALING_URL, room, onStatus: (s) => { $("pair-status").textContent = PAIR_TEXT[s] } })
+  ;(window as unknown as { __pairUrl: string }).__pairUrl = url
+  await start(() => link.stream)
+})
 $("btn-print").addEventListener("click", printCards)
 $("btn-howto").addEventListener("click", () => toggleHowto(true))
 $("btn-howto-close").addEventListener("click", () => toggleHowto(false))

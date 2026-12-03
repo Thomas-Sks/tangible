@@ -1,0 +1,21 @@
+{
+  "name": "@tangible/source-phone",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "signaling": "tsx server/local-signaling.ts"
+  },
+  "dependencies": {
+    "@tangible/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.15",
+    "ws": "^8.23.1"
+  }
+}
