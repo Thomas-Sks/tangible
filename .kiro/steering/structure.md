@@ -5,22 +5,27 @@ inclusion: always
 
 ```
 packages/
-  core/            pure TS. src/{domain, ports/in, ports/out, application}
-  source-browser/  camera + Web Worker + OpenCV.js  (DetectionInput adapter)
-  source-replay/   player, recorder, format, test assertions
-  motion-device/   DeviceOrientation -> MotionInput
-  three/           3D anchoring on the pose stream
-  speech/  feedback/  store-idb/
-  devtools/        marker sheet PDF generator, calibration, debug overlay, recorder UI
-  mcp/             MCP server (Node) used by the Kiro Power
-apps/              (empty for now: apps come after the skeleton)
-fixtures/          replay sessions (camera x marker matrix) + ghost use cases
-power/             Kiro Power (plugin.json, skills/, mcp.json)
-.kiro/{steering,specs,hooks}
+  core/            pure TS, depends only on zod
+    src/domain/      math, camera, pose (IPPE, observe, fuse), registry, events (types, catalog, confidence), rules, config
+    src/ports/       in: detection-input, tangible-api · out: clock, registry-store
+    src/application/ engine (pipeline), create-tangible, presets
+    src/testing/     synthetic scenes (TS and JSON), fixtures (JSONL), runFixture, assertions, VirtualClock
+  source-browser/  DetectionInput: camera + Web Worker + OpenCV.js ArucoDetector; systemClock
+  source-replay/   DetectionInput from a fixture, recorder, contract test, CLI `pnpm replay`
+  motion-device/   DeviceMotion -> MotionInput (gravity in the camera frame)
+  three/           Three.js anchoring, OpenCV -> Three.js conversion, intrinsics -> camera
+  devtools/        marker sheet PDF/SVG, debug overlay, live page (camera, recorder, replay viewer), E2E
+  mcp/             MCP server used by the Kiro Power
+apps/              one folder per app (composition roots), created with scaffold_app
+fixtures/          scenes/ (matrix-*, ghost-*), data/ (generated JSONL), harness
+power/             Kiro Power: plugin.json, mcp.json, skills/, dev.kiro/ (INSTRUCTIONS + synced steering)
+scripts/           lint-core (vocabulary, purity), hook-run, sync-power, validate-registries
+.kiro/             steering, specs, hooks, templates/app-spec
 ```
+Not built yet on purpose (YAGNI until an app needs them): `speech`, `feedback`, `store-idb`, ChArUco calibration UI.
 
 Conventions
-- Package names `@tangible/<dir>`. One `index.ts` public entry per package; no deep imports across packages.
+- Package names `@tangible/<dir>`; apps `@tangible-app/<name>`. One `index.ts` public entry per package; no deep imports across packages (subpath exports only).
 - File names kebab-case. Types PascalCase. Event names camelCase strings (`faceChanged`).
-- Tests next to code as `*.test.ts`; replay fixtures only under `fixtures/`.
-- An app is a composition root: registry + camera config + kit bricks + handlers. Nothing else.
+- Tests next to code as `*.test.ts`; replay fixtures only under `fixtures/` (or inside an app's own `src/`).
+- An app is a composition root: registry + camera config + kit bricks + handlers. Output is injected (`Output` interface) so handlers are replay-testable.

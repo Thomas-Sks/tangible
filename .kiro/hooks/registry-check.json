@@ -2,12 +2,12 @@
   "version": "v1",
   "hooks": [
     {
-      "name": "Validate registry and replay",
-      "description": "Disabled until the MCP/CLI validate and replay scripts exist.",
+      "name": "Validate registries and replay app tests",
+      "description": "After saving a registry or a scene: validate every registry, then replay the app tests.",
       "trigger": "PostFileSave",
-      "matcher": "(registry.*\\.json|\\.registry\\.ts)$",
-      "action": { "type": "command", "command": "pnpm validate:registry && pnpm replay:matrix" },
-      "enabled": false
+      "matcher": "(registry[^/]*|scene[^/]*)\\.json$",
+      "action": { "type": "command", "command": "node scripts/hook-run.mjs pnpm -s validate:registry && node scripts/hook-run.mjs pnpm -s vitest run apps --passWithNoTests" },
+      "timeout": 120
     }
   ]
 }

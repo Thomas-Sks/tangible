@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Do not bend ghost tests",
+      "description": "Anti-overfitting rule 4, enforced when a ghost use case is edited.",
+      "trigger": "PostFileSave",
+      "matcher": "fixtures/scenes/ghost-[^/]*\\.ts$",
+      "action": {
+        "type": "agent",
+        "prompt": "You just edited a ghost use case. Ghost tests prove the core is generic. Keep `expect` and `forbid` as they were unless the scene itself was physically wrong (marker out of view, too small, seen from behind). If the core emits a wrong event for a valid scene, revert your change to the expectations and fix packages/core instead. State which case applies in your reply."
+      }
+    }
+  ]
+}

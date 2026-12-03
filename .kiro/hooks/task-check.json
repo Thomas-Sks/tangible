@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Full check after each spec task",
+      "description": "Types, architecture rules, vocabulary lint and all tests after a spec task completes.",
+      "trigger": "PostTaskExecution",
+      "action": { "type": "command", "command": "node scripts/hook-run.mjs pnpm -s check" },
+      "timeout": 300
+    }
+  ]
+}

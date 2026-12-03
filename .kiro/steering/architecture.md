@@ -14,7 +14,7 @@ Enforced by dependency-cruiser on every save (hook). The agent must not weaken t
 ## Core ports
 | Side | Port | Role |
 |---|---|---|
-| In | `DetectionInput` | Timestamped detections per marker: corners, reprojection errors, camera intrinsics (pose candidates: see open decision) |
+| In | `DetectionInput` | Timestamped frames: camera intrinsics + per marker id and 4 pixel corners. No pose (decision B: the core computes it) |
 | In (optional) | `MotionInput` | Gravity / device orientation |
 | In | `TangibleAPI` | What apps use: `on()`, pose stream, `registry` |
 | Out | `Clock` | System or virtual time (replay) |
@@ -32,7 +32,7 @@ Pipeline: detections -> pose ambiguity choice -> object pose -> frame change -> 
 Before adding anything to `core/`, answer: "Which two different use cases need this?" If you cannot name two, it belongs in an app or kit.
 
 ## Adding an adapter
-Implement the port interface, add a contract test shared by all adapters of that port, register nothing in core. Core code never changes for a new source.
+Implement the port interface and run `detectionInputContract` (from `@tangible/source-replay/contract`) in its tests. Register nothing in core. Core code never changes for a new source.
 
 ## Determinism
 All time goes through `Clock`. No `Date.now()`, `Math.random()` or `performance.now()` in core. Same fixture in => same events out.

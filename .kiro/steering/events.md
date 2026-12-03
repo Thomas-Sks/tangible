@@ -23,3 +23,6 @@ All thresholds are configurable. Every event carries `confidence` in [0,1] and a
 Confidence decreases with grazing angle, small apparent size, blur, instability.
 Never emit an event you are not sure of: emit `uncertain` or `ambiguous`.
 Absolute events (`moved`, `liftedFrom`, `placedOn`) are disabled when the camera is mobile and no reference is visible. Relative events stay on.
+Surfaces and zones belong to a reference, so `placedOn`, `liftedFrom`, `enterZone`, `leaveZone` are only evaluated while that reference is visible.
+Stability = the object stayed within `stable.radius` (12 mm) and `stable.rotDeg` (6°) of its current pose for `stable.ms` (300 ms).
+Machine-readable catalogue: `EVENT_CATALOG` in `packages/core/src/domain/events/catalog.ts` (also served by the MCP tool `list_events`).

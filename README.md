@@ -1,0 +1,70 @@
+# Tangible
+
+Tangible turns physical objects carrying printed ArUco markers into high-level interaction events for any web app:
+`appear`, `focus`, `moved`, `rotated`, `tilted`, `faceChanged`, `placedOn` / `liftedFrom`, `near` / `apart`,
+`enterZone` / `leaveZone`, and `uncertain` / `ambiguous` when it is not sure. The camera can be fixed or moving,
+above, in front, at the side, on the head or in the hand. Markers can sit on any surface at any orientation.
+
+The repository is a skeleton for building apps: a pure TypeScript perception core, optional kit bricks,
+replay tooling that works without a camera, and Kiro tooling (steering, specs, hooks, MCP server, Power).
+
+## An app is one config and a few handlers
+
+```ts
+import { createTangible, preset } from "@tangible/core"
+import { browserCamera, systemClock } from "@tangible/source-browser"
+
+const t = await createTangible({
+  registry,                        // objects, markers, references, surfaces, zones, data
+  camera: preset("egocentric"),    // or { mobility: "fixed", reference: "marker" }
+  source: browserCamera(),         // or replaySource(fixture)
+  clock: systemClock(),
+})
+t.on("focus", ({ object, confidence }) => { /* app logic */ })
+t.on("near", ({ a, b }) => { /* app logic */ })
+t.on("uncertain", ({ object }) => { /* never guess: ask the user to retry */ })
+```
+
+Create one with the MCP tool `scaffold_app`, or copy what it generates (`apps/<name>`: registry, data schema,
+handlers with an injected output, a JSON scene and a replay test).
+
+## Quick start
+
+```sh
+pnpm install
+pnpm check                                  # types, architecture rules, vocabulary lint, all tests
+pnpm --filter @tangible/devtools dev        # live page: camera, overlay, event log, recorder, marker sheets
+pnpm replay fixtures/data/ghost-cubes.jsonl <registry.json>
+pnpm e2e                                    # Chrome fake camera, full browser chain
+```
+
+Print markers from the devtools page or with the MCP tool `generate_marker_sheet`. Print at 100% and measure one marker.
+Declare its side, in metres, as `size` in the registry.
+
+## Layout
+
+| Path | Role |
+|---|---|
+| `packages/core` | Pure TS, depends only on zod. Pose (IPPE), multi-marker fusion, frames, tracking, events, confidence, registry, rules, replay helpers. No DOM, no OpenCV, no clock. |
+| `packages/source-browser` | Camera, then a Web Worker running the OpenCV.js `ArucoDetector`. Produces corners only. |
+| `packages/source-replay` | Replays and records sessions, adapter contract test, `pnpm replay` CLI. |
+| `packages/three` | Anchors Three.js objects to tracked poses (OpenCV to Three.js conversion). |
+| `packages/motion-device` | Device motion as gravity in the camera frame. |
+| `packages/devtools` | Marker sheet PDF/SVG, debug overlay, live page, E2E. |
+| `packages/mcp` | MCP server: `list_events`, `validate_registry`, `register_object`, `generate_marker_sheet`, `synthesize_fixture`, `run_replay`, `scaffold_app`. |
+| `fixtures/` | Camera x marker matrix and ghost use cases (chess, shelf inventory, escape game, museum labels, chemistry cubes) as replay tests. |
+| `power/` | Kiro Power: manifest, MCP config, skills, synced steering. |
+| `.kiro/` | Steering, specs (core + app template), hooks. |
+
+## Rules that keep it a skeleton
+
+- The core has no application vocabulary. `pnpm lint:vocab` enforces a deny-list.
+- The core imports only zod, never the kit, apps, DOM or wall clock. `pnpm lint:arch` and `pnpm lint:purity` enforce this.
+- Ghost use cases must pass without changing the core. If one fails on a valid scene, fix the core, not the test.
+- With a moving camera and no reference, absolute events (`moved`, `placedOn`, `liftedFrom`) are switched off rather than guessed.
+
+## Known limits
+
+- OpenCV.js is the full 13 MB npm build, loaded in the worker only. A minimal custom build is not done yet.
+- Calibration uses a field-of-view estimate (confidence is capped). ChArUco calibration is not implemented.
+- Tested on synthetic scenes and in desktop Chrome with a fake camera. Phones, Safari iOS and real recordings are not tested yet.

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "tangible",
+  "version": "0.1.0",
+  "description": "Build web apps that react to physical objects tagged with printed ArUco markers: high-level events (focus, near, faceChanged, placedOn...) for any camera position, testable without a camera by deterministic replay.",
+  "author": { "name": "Tangible" },
+  "keywords": ["tangible", "aruco", "marker", "fiducial", "physical objects", "tangible interface", "augmented reality", "replay fixture", "marker sheet", "opencv.js"],
+  "license": "MIT"
+}

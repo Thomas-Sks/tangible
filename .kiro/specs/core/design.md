@@ -44,12 +44,12 @@ type Quat = readonly [number, number, number, number]
 interface Pose { position: Vec3; rotation: Quat }          // metres, camera frame unless stated
 
 interface Intrinsics { fx; fy; cx; cy; width; height; dist: readonly number[] /* k1 k2 p1 p2 k3 */; source: 'calibrated' | 'estimated' }
-interface MarkerDetection { id: number; corners: readonly [Pt, Pt, Pt, Pt] /* px, TL TR BR BL as in ArucoDetector */ ; blur?: number }
+interface MarkerDetection { id: number; corners: readonly [Pt, Pt, Pt, Pt] /* px, TL TR BR BL as in ArucoDetector, distorted */ ; blur?: number }
 interface DetectionFrame { t: number; intrinsics: Intrinsics; markers: readonly MarkerDetection[]; motion?: MotionSample }
 
 interface DetectionInput { subscribe(cb: (f: DetectionFrame) => void): Unsubscribe; start(): Promise<void>; stop(): void }
-interface MotionInput   { subscribe(cb: (m: MotionSample) => void): Unsubscribe }   // gravity vector in device frame + device->camera rotation
-interface Clock         { now(): number; schedule?(fn, ms): Cancel }                  // virtual in replay
+interface MotionInput   { subscribe(cb: (m: MotionSample) => void): Unsubscribe }   // gravity (down) already expressed in the camera frame by the adapter
+interface Clock         { now(): number; every?(ms, fn): Cancel }                      // virtual in replay
 interface RegistryStore { load(): Promise<unknown>; save(r: unknown): Promise<void> }
 ```
 `TangibleAPI`:
@@ -67,13 +67,13 @@ createTangible({ registry, camera, source, motion?, clock?, store?, thresholds?,
 
 ## 4. Pipeline (one `engine.step(frame)`)
 1. **Undistort** corners with the frame intrinsics (iterative inverse of the radial/tangential model). R3.4
-2. **Marker pose candidates**: IPPE for a planar square (Collins and Bartoli): homography from the 4 correspondences (normalised DLT), then the two rotation/translation solutions; reproject, compute error. R3.1
+2. **Marker pose candidates**: IPPE for a planar square (Collins and Bartoli): rotate to the canonical view of the centre ray, homography, Jacobian at the centre, 2x2 SVD, two rotations; translation refit by least squares on the 4 corners; reprojection error. Checked against OpenCV `solvePnPGeneric(IPPE_SQUARE)` golden data. R3.1
 3. **Disambiguate** per marker using track state (previous pose, error margin). Output chosen pose and `ambiguity` in [0,1]. R3.2, R3.3
 4. **Resolve** marker -> object or reference through the registry.
 5. **Object pose**: marker pose composed with its declared relative pose. With several markers, fuse (rotation by quaternion averaging, translation by weighted mean; weights = 1 initially, confidence later). R4
 6. **Frame change**: if a reference is visible, express object poses in its frame. Else stay in camera frame and mark absolute events disabled when `mobility = mobile`. R5, R6
-7. **Smooth**: One Euro filter on position and rotation per track.
-8. **Track update**: presence window (3 of 5), last-seen time, stability timers, last stable pose, visible face.
+7. **Smooth**: One Euro filter on position and rotation per track and per frame; references are smoothed too before objects are expressed in their frame.
+8. **Track update**: presence window (3 of 5), last-seen time, stability window (object within `stable.radius` and `stable.rotDeg` of its current pose over `stable.ms`), baseline pose, visible face.
 9. **Detectors** (pure functions of track state, config, registry): produce candidate events with raw evidence.
 10. **Confidence** scoring from evidence (grazing angle, apparent size, blur, instability, ambiguity). Events below `minConfidence` become `uncertain`; conflicting evidence (for example two `focus` winners) becomes `ambiguous`. R7.9, R8
 11. **Emit** events in a deterministic order (by `t`, then event name, then object id); publish `PoseSnapshot`.
