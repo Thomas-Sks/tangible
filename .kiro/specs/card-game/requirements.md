@@ -28,8 +28,8 @@ All numbers are game data in the app, tuned by playtests.
 - F3. WHILE selecting, WHEN a player's card emits `rotated` about its own normal (|axis.z| >= 0.7), THE APP SHALL show the next monster for a counter-clockwise turn and the previous one for a clockwise turn, wrapping around the 4 monsters.
 - F4. WHILE selecting, WHEN a player flips the card (`faceChanged` front to back), THE APP SHALL lock that player's choice. Flipping back to the front unlocks it.
 - F5. WHEN both players are locked, THE APP SHALL show a 3-2-1 countdown and start round 1. Players flip back to the front during the countdown.
-- F6. A match is best of 3 rounds. WHEN a monster reaches 0 HP, THE APP SHALL play its knock-out, give the round to the other player and start the next round after 3 s, with HP and energy reset.
-- F7. WHEN a player wins 2 rounds, THE APP SHALL show the winner screen. Flipping both cards (or Enter) starts a rematch with the same monsters. Removing both cards for 2 s (or Escape) returns to selection.
+- F6. A match is a single round. WHEN a monster reaches 0 HP, THE APP SHALL play its knock-out and, after 3 s, the winner jumpscare (if enabled) and the winner screen. (`ROUNDS_TO_WIN` in `monsters.ts` allows best-of-N later.)
+- F7. On the winner screen: Flipping both cards (or Enter) starts a rematch with the same monsters. Removing both cards for 2 s (or Escape) returns to selection.
 
 ### Fight
 - C1. WHILE the two cards are not `near` and a card shows its front, THE APP SHALL fill that player's energy by one pip per monster charge interval, up to 3 pips.
@@ -41,7 +41,7 @@ All numbers are game data in the app, tuned by playtests.
 
 ### Doubt and tracking loss
 - D1. WHEN `uncertain` or `ambiguous` concerns a card and an event the game uses (`appear`, `near`, `apart`, `rotated`, `faceChanged`), THE APP SHALL show a "?" above that monster for 500 ms. Doubt about other events (for example `moved`) is ignored.
-- D2. WHEN a card is not seen for more than 1 s during a fight, THE APP SHALL pause the round with "Show your card, player N" and resume after a 3-2-1 countdown when it is back.
+- D2. WHEN a card is not seen for more than 2.5 s during a fight, THE APP SHALL pause the round with "Show your card, player N" and resume after a 3-2-1 countdown when it is back.
 - D3. Doubt events never change the game: no damage, no selection change and no lock come from `uncertain` or `ambiguous`. The game acts only on events the core emitted, which are above the core's confidence threshold. A confident event right after a doubt counts: a replay test showed the core doubts `near` for one frame during a fast push, then confirms it 33 ms later.
 
 ### Screens and UI (Halloween theme)
@@ -67,5 +67,8 @@ Three.js scene (monsters anchored with `@tangible/three`), DOM HUD, Web Audio so
 - Shield: player 2 flips, then player 1 strikes with 3 pips: damage reduced by 75 %.
 - Holding cards together after a strike: no second strike.
 - Doubt: a doubt event alone changes nothing; a confident `near` right after it counts.
-- Tracking loss: a card hidden 1.5 s pauses the round.
-- Full match: best of 3 ends on the winner screen.
+- Tracking loss: a card hidden 2 s does not pause; hidden 3 s pauses the round.
+- Full match: the first K.O. ends on the winner screen.
+
+- U5. WHEN a match is won, THE APP SHALL show a short jumpscare (ghoul face, scream, one red flash, no strobing) before the winner screen. It is announced and can be switched off on the start screen; reduced-motion users get a still face without flash or shake.
+- U6. WHILE a monster is at 30 % HP or less, the screen edges pulse red with a heartbeat.

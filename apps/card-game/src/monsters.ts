@@ -19,6 +19,8 @@ export const MONSTERS: readonly Monster[] = [
   { id: "hex-witch", name: "Hex Witch", tagline: "Hits hard, curses harder", hp: 10, power: 3, pipMs: 1000, passive: "hex", passiveText: "A full-energy hit drains the enemy's energy" },
 ]
 
+/** Rounds needed to win the match. One round: the first K.O. wins. */
+export const ROUNDS_TO_WIN = 1
 export const MAX_PIPS = 3
 export const SHIELD_REDUCTION = 0.75
 export const SHIELD_HEAL_COOLDOWN_MS = 3000

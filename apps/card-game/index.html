@@ -7,6 +7,8 @@
   <title>Monster Mash · paper cards, Halloween monsters</title>
 </head>
 <body data-phase="start">
+  <div class="grain" aria-hidden="true"></div>
+  <div class="blood-edge" aria-hidden="true"></div>
   <div class="stage-wrap">
     <div id="stage" class="stage" aria-hidden="true">
       <video id="video" playsinline muted></video>
@@ -18,7 +20,7 @@
 
   <main id="ui">
     <section id="screen-start" data-screen class="screen center">
-      <h1 tabindex="-1" class="logo">Monster <span>Mash</span></h1>
+      <h1 tabindex="-1" class="logo drip" data-text="Monster Mash">Monster <span>Mash</span></h1>
       <p class="sub">Two paper cards. Two Halloween monsters. One table.</p>
       <div class="actions">
         <button id="btn-start" class="big" type="button">Start</button>
@@ -26,6 +28,7 @@
         <button id="btn-print" type="button">Print the cards</button>
         <button id="btn-howto" type="button">How to play</button>
       </div>
+      <label class="opt"><input id="opt-jumpscare" type="checkbox" checked /> Jumpscare at the end (sudden face and loud scream)</label>
       <p class="hint">Point the camera down at the table. Keyboard: Enter to start, H for help, M to mirror the view, T for tracking info, R to record a session.</p>
       <div id="pair" class="pair" hidden>
         <img id="pair-qr" alt="QR code to open the phone camera page" />

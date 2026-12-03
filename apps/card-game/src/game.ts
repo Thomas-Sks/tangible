@@ -1,5 +1,5 @@
 import { PLAYERS, type Player } from "./cards.js"
-import { MAX_PIPS, MONSTERS, SHIELD_HEAL_COOLDOWN_MS, SHIELD_REDUCTION } from "./monsters.js"
+import { MAX_PIPS, MONSTERS, ROUNDS_TO_WIN, SHIELD_HEAL_COOLDOWN_MS, SHIELD_REDUCTION } from "./monsters.js"
 
 // ---- Inputs (produced by input.ts from core events and pose snapshots, or by the keyboard) ----
 
@@ -69,7 +69,8 @@ export const TIMING = {
   countdownMs: 3000,
   roundOverMs: 3000,
   freezeMs: 500,
-  lostMs: 1000,
+  /** A card must be out of sight this long before the round pauses (hands, glare and fast moves hide cards briefly). */
+  lostMs: 2500,
   leaveToSelectMs: 2000,
 } as const
 
@@ -163,7 +164,7 @@ export function step(s0: GameState, input: GameInput): { state: GameState; effec
         break
       case "round-over":
         if (input.t - s.phaseT >= TIMING.roundOverMs) {
-          const winner = PLAYERS.find((p) => s.players[p].roundsWon >= 2)
+          const winner = PLAYERS.find((p) => s.players[p].roundsWon >= ROUNDS_TO_WIN)
           if (winner !== undefined) {
             fx.push({ type: "match-won", player: winner })
             s = { ...s, players: s.players.map((pl) => ({ ...pl, flippedSince: false })) as unknown as [PlayerState, PlayerState] }

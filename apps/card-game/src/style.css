@@ -144,3 +144,72 @@ body[data-orientation="portrait"] .stage { width: min(100vw, calc(100vh * var(--
 @keyframes bat { 0% { left: -6%; transform: translateY(0) scaleX(1); } 25% { transform: translateY(-14px); } 50% { transform: translateY(8px); } 75% { transform: translateY(-10px); } 100% { left: 106%; transform: translateY(0); } }
 .ambience .vines { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(18,10,34,0.9), transparent 9%, transparent 91%, rgba(18,10,34,0.9)); }
 @media (prefers-reduced-motion: reduce) { .ambience .bat { display: none; } }
+
+/* ---------- Horror layer ---------- */
+:root { --blood: #c4001a; --blood-dark: #4a0008; }
+html, body { background: radial-gradient(ellipse at 50% 15%, #2b0a14 0%, #0b0508 55%, #000 100%) fixed; }
+.grain { position: fixed; inset: -50%; z-index: 20; pointer-events: none; opacity: 0.09;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  animation: grain 0.6s steps(4) infinite; }
+@keyframes grain { 0% { transform: translate(0, 0); } 25% { transform: translate(-3%, 2%); } 50% { transform: translate(2%, -3%); } 75% { transform: translate(-1%, 3%); } 100% { transform: translate(0, 0); } }
+.blood-edge { position: fixed; inset: 0; z-index: 3; pointer-events: none; box-shadow: inset 0 0 120px 30px rgba(120, 0, 12, 0.55); }
+body.dread .blood-edge { animation: dread 1.1s ease-in-out infinite; }
+@keyframes dread { 0%, 100% { box-shadow: inset 0 0 120px 30px rgba(120, 0, 12, 0.55); } 15% { box-shadow: inset 0 0 220px 80px rgba(200, 0, 20, 0.8); } 30% { box-shadow: inset 0 0 140px 40px rgba(140, 0, 14, 0.6); } 45% { box-shadow: inset 0 0 200px 70px rgba(190, 0, 20, 0.75); } }
+.stage video { filter: saturate(0.55) brightness(0.62) contrast(1.2) sepia(0.25) hue-rotate(-25deg); }
+.stage::after { background: radial-gradient(ellipse at center, transparent 40%, rgba(10, 0, 4, 0.92) 100%); }
+
+/* Bleeding, flickering title */
+.logo { color: #e8102a; text-shadow: 0 0 18px rgba(255, 0, 30, 0.55), 0 6px 0 #000; animation: flicker 6s infinite; }
+.logo span { color: #f4ecdf; text-shadow: 0 0 20px rgba(255, 40, 40, 0.45), 0 6px 0 #000; }
+.logo.drip { position: relative; display: inline-block; }
+.logo.drip::after { content: ""; position: absolute; left: 6%; right: 6%; top: 82%; height: 60px; pointer-events: none;
+  background:
+    radial-gradient(circle at 8% 0, var(--blood) 0 5px, transparent 6px) 0 0 / 100% 100%,
+    linear-gradient(var(--blood), var(--blood)) 8% 0 / 6px 40% no-repeat,
+    linear-gradient(var(--blood), var(--blood)) 27% 0 / 5px 70% no-repeat,
+    linear-gradient(var(--blood), var(--blood)) 51% 0 / 7px 55% no-repeat,
+    linear-gradient(var(--blood), var(--blood)) 74% 0 / 5px 85% no-repeat,
+    linear-gradient(var(--blood), var(--blood)) 92% 0 / 6px 35% no-repeat;
+  border-radius: 0 0 6px 6px; filter: drop-shadow(0 2px 2px #000); animation: drip 5s ease-in infinite; transform-origin: top; }
+@keyframes drip { 0% { transform: scaleY(0.2); opacity: 0.9; } 70% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1.15); opacity: 0; } }
+@keyframes flicker { 0%, 19%, 21%, 23%, 54%, 56%, 100% { opacity: 1; } 20%, 22%, 55% { opacity: 0.35; } }
+
+/* Scratched, blood-rimmed panels */
+.corner, .select, .title-card, .pair, .howto .steps li {
+  background: linear-gradient(180deg, rgba(20, 4, 8, 0.92), rgba(8, 2, 4, 0.95)),
+              repeating-linear-gradient(115deg, transparent 0 14px, rgba(255, 255, 255, 0.02) 14px 15px);
+  box-shadow: inset 0 0 22px rgba(160, 0, 20, 0.35), 0 6px 18px rgba(0, 0, 0, 0.7);
+}
+.hp { background: #1a0004; border-color: #2a0008; }
+.hp-fill { background: linear-gradient(90deg, #5a0010, #d4001f 60%, #ff4a3a); }
+button { border-color: #7a0016; background: #14040a; }
+button:hover { background: #2a0610; box-shadow: 0 0 14px rgba(200, 0, 30, 0.5); }
+button.big { background: linear-gradient(180deg, #c4001a, #6a000e); color: #fff1e6; border-color: #ff6b6b; box-shadow: 0 0 30px rgba(220, 0, 30, 0.6); text-shadow: 0 2px 0 #000; }
+.banner { text-shadow: 0 6px 0 #000, 0 0 30px currentColor, 0 0 2px #000; }
+.banner-strike { color: #ff3b30; } .banner-ko { color: #ff0022; }
+.countdown { color: #ff2a3a; text-shadow: 0 0 40px #ff001e, 0 8px 0 #000; }
+.round-label { color: #f4ecdf; }
+.screen.dim { background: rgba(6, 0, 2, 0.8); }
+#screen-start { background: radial-gradient(ellipse at 50% 40%, rgba(40, 0, 8, 0.7), rgba(0, 0, 0, 0.92)); }
+.opt { display: flex; gap: 0.5rem; align-items: center; color: var(--muted); font-size: 0.95rem; cursor: pointer; }
+.opt input { width: 20px; height: 20px; accent-color: #c4001a; }
+
+/* Jumpscare */
+.jumpscare { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: #000; pointer-events: none; }
+.jumpscare .face { width: min(96vw, 84vh); animation: rush 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3) both, jitter 0.09s linear 0.35s infinite; filter: drop-shadow(0 0 40px #ff0000); }
+.jumpscare .face svg { width: 100%; height: auto; display: block; }
+.jumpscare .pupil { animation: glare 0.2s steps(2) infinite; }
+.jumpscare .flash { position: absolute; inset: 0; background: #ff0010; animation: flash 0.45s ease-out both; }
+.jumpscare.out { animation: fade-out 0.6s ease-in forwards; }
+.jumpscare.calm .face { animation: none; width: min(70vw, 70vh); } .jumpscare.calm .flash, .jumpscare.calm .pupil { animation: none; display: none; }
+@keyframes rush { from { transform: scale(0.05) rotate(-8deg); } to { transform: scale(1) rotate(2deg); } }
+@keyframes jitter { 0% { transform: translate(0, 0) scale(1.02); } 50% { transform: translate(-8px, 6px) scale(1.05); } 100% { transform: translate(6px, -4px) scale(1.03); } }
+@keyframes glare { 50% { opacity: 0.6; } }
+@keyframes flash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+body.shake #ui, body.shake .stage-wrap { animation: shake 0.12s linear infinite; }
+@keyframes shake { 0% { transform: translate(0, 0); } 25% { transform: translate(-10px, 6px); } 50% { transform: translate(8px, -8px); } 75% { transform: translate(-6px, -4px); } 100% { transform: translate(0, 0); } }
+
+/* Winner screen: dripping red title */
+#winner-name { color: #ff1a2e; }
+@media (prefers-reduced-motion: reduce) { .grain, .logo, .logo.drip::after, body.dread .blood-edge { animation: none !important; } }

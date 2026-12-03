@@ -5,10 +5,12 @@ import { EVENT_NAMES, createTangible, vec3, type Intrinsics, type DetectionFrame
 import { toJsonl, type Fixture } from "@tangible/core/testing"
 import { browserCamera, systemClock } from "@tangible/source-browser"
 import { CARD_OBJECT_ID, PLAYERS, cameraConfig, cardDataSchema, cardRegistry, coreThresholds, type Player } from "./cards.js"
+import { MONSTERS } from "./monsters.js"
 import { initialState, step, type Effect, type GameInput, type GameState } from "./game.js"
 import { Hud } from "./hud.js"
 import { connect, InputInterpreter } from "./input.js"
 import { printCards } from "./print.js"
+import { jumpscare, jumpscareEnabled, setJumpscare } from "./jumpscare.js"
 import { Stage } from "./render/scene.js"
 import { CAPTIONS, Sfx, type Sound } from "./sfx.js"
 import QRCode from "qrcode"
@@ -86,7 +88,11 @@ function onEffect(e: Effect): void {
     case "heal": sound("heal"); floater(e.player, `+${e.amount}`, "heal"); break
     case "hex": sound("hex"); hud.say("HEXED!", "info"); break
     case "ko": stage.play(e.player, "ko"); stage.burst(e.player, 0xb48cff); hud.say("K.O.!", "ko"); break
-    case "match-won": sound("win"); break
+    case "match-won":
+      // The winner screen appears behind the jumpscare; the fanfare plays once the face is gone.
+      void jumpscare(sfx, reducedMotion).then(() => sound("win"))
+      hud.captionLine("[horrible scream]")
+      break
     case "paused": hud.say("Paused", "info"); break
     case "round-won": case "ignored": break
   }
@@ -185,6 +191,14 @@ function renderDebug(): void {
   el.textContent = lines.join("\n")
 }
 
+/** Low health: screen edges pulse red with a heartbeat. */
+let lastBeat = 0
+function dread(now: number): void {
+  const low = state.phase === "fight" && state.players.some((p) => p.hp > 0 && p.hp / MONSTERS[p.monster]!.hp <= 0.3)
+  document.body.classList.toggle("dread", low)
+  if (low && now - lastBeat > 1100) { lastBeat = now; sfx.play("heartbeat") }
+}
+
 let last = performance.now()
 function loop(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000)
@@ -198,6 +212,7 @@ function loop(now: number): void {
   stage.setCards(cards)
   stage.frame(dt, reducedMotion)
   hud.render(state)
+  dread(now)
   renderDebug()
   requestAnimationFrame(loop)
 }
@@ -251,6 +266,11 @@ $("btn-phone").addEventListener("click", async () => {
   await start(() => link.stream)
 })
 $("btn-print").addEventListener("click", printCards)
+const scareBox = $<HTMLInputElement>("opt-jumpscare")
+scareBox.checked = jumpscareEnabled()
+scareBox.addEventListener("change", () => setJumpscare(scareBox.checked))
 $("btn-howto").addEventListener("click", () => toggleHowto(true))
 $("btn-howto-close").addEventListener("click", () => toggleHowto(false))
 window.addEventListener("resize", resize)
+// Test hook: preview the jumpscare without playing a whole match.
+document.addEventListener("debug-jumpscare", () => void jumpscare(sfx, reducedMotion))

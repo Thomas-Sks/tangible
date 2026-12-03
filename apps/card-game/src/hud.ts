@@ -1,6 +1,6 @@
 import { PLAYERS, type Player } from "./cards.js"
 import { TIMING, type GameState } from "./game.js"
-import { MAX_PIPS, MONSTERS } from "./monsters.js"
+import { MAX_PIPS, MONSTERS, ROUNDS_TO_WIN } from "./monsters.js"
 import { PLAYER_STYLE } from "./print.js"
 
 const $ = <T extends HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T
@@ -56,7 +56,7 @@ export class Hud {
     if (s.phase === "countdown") {
       const left = Math.max(1, Math.ceil((TIMING.countdownMs - (s.t - s.phaseT)) / 1000))
       $("#countdown-number").textContent = String(left)
-      $("#countdown-round").textContent = s.after === "resume" ? "Resume" : `Round ${s.round}`
+      $("#countdown-round").textContent = s.after === "resume" ? "Resume" : ROUNDS_TO_WIN > 1 ? `Round ${s.round}` : "Fight to the death"
     }
     if (s.phase === "fight" || s.phase === "round-over" || s.phase === "paused" || s.phase === "countdown") PLAYERS.forEach((p) => this.renderCorner(p, s))
     if (s.phase === "fight") {
@@ -67,10 +67,10 @@ export class Hud {
     }
     if (s.phase === "paused" && s.lostPlayer !== null) $("#paused-who").textContent = `Show your card, ${PLAYER_STYLE[s.lostPlayer].name}`
     if (s.phase === "match-over") {
-      const w = PLAYERS.find((p) => s.players[p].roundsWon >= 2) ?? 0
+      const w = PLAYERS.find((p) => s.players[p].roundsWon >= ROUNDS_TO_WIN) ?? 0
       $("#winner-name").textContent = `${PLAYER_STYLE[w].icon} ${PLAYER_STYLE[w].name} wins!`
       $("#winner-monster").textContent = `${MONSTERS[s.players[w].monster]!.name} rules the night.`
-      $("#winner-score").textContent = `${s.players[0].roundsWon} – ${s.players[1].roundsWon}`
+      $("#winner-score").textContent = ROUNDS_TO_WIN > 1 ? `${s.players[0].roundsWon} – ${s.players[1].roundsWon}` : ""
     }
   }
 
@@ -100,6 +100,6 @@ export class Hud {
     $(".pips", root).innerHTML = Array.from({ length: MAX_PIPS }, (_, i) => `<span class="${i < pl.pips ? "on" : ""}"></span>`).join("")
     $(".pips", root).setAttribute("aria-label", `Energy ${pl.pips} of ${MAX_PIPS}`)
     $(".shield", root).hidden = pl.face !== "back"
-    $(".rounds", root).textContent = "★".repeat(pl.roundsWon) + "☆".repeat(2 - pl.roundsWon)
+    $(".rounds", root).textContent = ROUNDS_TO_WIN > 1 ? "★".repeat(pl.roundsWon) + "☆".repeat(ROUNDS_TO_WIN - pl.roundsWon) : ""
   }
 }

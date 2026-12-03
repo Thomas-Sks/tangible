@@ -156,9 +156,17 @@ describe("fight", () => {
     expect(kinds(r)).toContain("strike")
   })
 
-  it("a card hidden for 1.5 s pauses the round, and it resumes when the card is back", async () => {
-    const r = await play(table("lost", 5000, {
-      [P1]: card([{ t: 0, x: -0.15 }], [[0, 1500], [3000, 5000]]),
+  it("a card hidden for 2 s does not pause the round", async () => {
+    const r = await play(table("brief-loss", 5000, {
+      [P1]: card([{ t: 0, x: -0.15 }], [[0, 1500], [3500, 5000]]),
+      [P2]: card([{ t: 0, x: 0.15 }]),
+    }), fight())
+    expect(r.effects.some((e) => e.type === "paused")).toBe(false)
+  })
+
+  it("a card hidden for 3 s pauses the round, and it resumes when the card is back", async () => {
+    const r = await play(table("lost", 7000, {
+      [P1]: card([{ t: 0, x: -0.15 }], [[0, 1500], [4500, 7000]]),
       [P2]: card([{ t: 0, x: 0.15 }]),
     }), fight())
     expect(r.effects.some((e) => e.type === "paused" && e.player === 0)).toBe(true)
@@ -167,12 +175,12 @@ describe("fight", () => {
 })
 
 describe("match", () => {
-  it("best of 3 ends on the winner screen", () => {
+  it("the first K.O. wins the match and shows the winner screen", () => {
     let s = fight([3, 1]) // Hex Witch (10 HP, power 3) vs Wisp (8 HP)
     let t = 0
     const run = (i: GameInput) => { s = step(s, i).state }
     const frame = () => run({ type: "frame", t: (t += 100), cards: [{ visible: true, face: "front" }, { visible: true, face: "front" }] })
-    for (let round = 0; round < 2; round++) {
+    for (let round = 0; round < 1; round++) {
       while (s.phase !== "fight") frame()
       while (s.phase === "fight") {
         for (let i = 0; i < 31; i++) frame() // 3 s apart: 3 pips
@@ -182,7 +190,7 @@ describe("match", () => {
     }
     while (s.phase === "round-over") frame()
     expect(s.phase).toBe("match-over")
-    expect(s.players[0].roundsWon).toBe(2)
+    expect(s.players[0].roundsWon).toBe(1)
   })
 
   it("Mummy heals when it raises its shield, at most once every 3 s", () => {

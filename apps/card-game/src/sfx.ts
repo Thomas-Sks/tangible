@@ -1,9 +1,9 @@
 /** Sound effects synthesised with Web Audio (no audio files). Every sound has a caption for deaf and hard-of-hearing players. */
-export type Sound = "blip" | "lock" | "pip" | "tick" | "go" | "strike" | "hit" | "shield" | "heal" | "hex" | "ko" | "win" | "weak"
+export type Sound = "blip" | "lock" | "pip" | "tick" | "go" | "strike" | "hit" | "shield" | "heal" | "hex" | "ko" | "win" | "weak" | "scream" | "heartbeat"
 
 export const CAPTIONS: Record<Sound, string> = {
   blip: "[selection click]", lock: "[lock-in chime]", pip: "[energy blip]", tick: "[countdown beep]", go: "[gong]",
-  strike: "[whoosh]", hit: "[thud]", shield: "[shield hum]", heal: "[healing sparkle]", hex: "[cackle]", ko: "[knock-out wail]", win: "[victory fanfare]", weak: "[fizzle]",
+  strike: "[whoosh]", hit: "[thud]", shield: "[shield hum]", heal: "[healing sparkle]", hex: "[cackle]", ko: "[knock-out wail]", win: "[victory fanfare]", weak: "[fizzle]", scream: "[horrible scream]", heartbeat: "[heartbeat]",
 }
 
 export class Sfx {
@@ -59,6 +59,28 @@ export class Sfx {
       case "ko": tone("sawtooth", 600, 60, 1.1, 0.3); break
       case "win": [523, 659, 784, 1047].forEach((f, i) => tone("triangle", f, f, 0.3, 0.25, i * 0.13)); break
       case "weak": tone("square", 300, 120, 0.25, 0.12); break
+      case "heartbeat": tone("sine", 70, 40, 0.14, 0.6); tone("sine", 65, 38, 0.16, 0.45, 0.22); break
+      case "scream": {
+        // Distorted screech: detuned saws sliding down plus a noise burst, through a wave shaper.
+        const shaper = c.createWaveShaper()
+        const curve = new Float32Array(1024)
+        for (let i = 0; i < curve.length; i++) { const x = (i / 512) - 1; curve[i] = Math.tanh(x * 6) }
+        shaper.curve = curve
+        const g = c.createGain()
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6)
+        shaper.connect(g).connect(out)
+        for (const [f0, f1] of [[1400, 380], [1480, 420], [990, 260]] as const) {
+          const o = c.createOscillator()
+          o.type = "sawtooth"
+          o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 1.5)
+          const vib = c.createOscillator(), vg = c.createGain()
+          vib.frequency.value = 23; vg.gain.value = 60
+          vib.connect(vg).connect(o.frequency)
+          o.connect(shaper); o.start(t); o.stop(t + 1.6); vib.start(t); vib.stop(t + 1.6)
+        }
+        noise(0.5, 1800, 0.5)
+        break
+      }
     }
   }
 }
