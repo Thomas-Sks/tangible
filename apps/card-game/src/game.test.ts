@@ -156,6 +156,17 @@ describe("fight", () => {
     expect(kinds(r)).toContain("strike")
   })
 
+  it("energy charges again after a strike when a card was lost for a moment while the cards touched", async () => {
+    // P1 strikes, its card is covered for 1 s while still touching, then reappears far away: charging must resume.
+    const r = await play(table("lost-while-near", 7000, {
+      [P1]: card([{ t: 0, x: -0.2 }, { t: 2200, x: -0.2 }, { t: 2600, x: 0.07 }, { t: 3600, x: 0.07 }, { t: 3700, x: -0.2 }], [[0, 2800], [3800, 7000]]),
+      [P2]: card([{ t: 0, x: 0.15 }]),
+    }), fight([1, 2]))
+    expect(r.effects.some((e) => e.type === "strike" && e.from === 0)).toBe(true)
+    expect(r.state.near).toBe(false)
+    expect(r.state.players[0].pips).toBe(3)
+  })
+
   it("a card hidden for 2 s does not pause the round", async () => {
     const r = await play(table("brief-loss", 5000, {
       [P1]: card([{ t: 0, x: -0.15 }], [[0, 1500], [3500, 5000]]),

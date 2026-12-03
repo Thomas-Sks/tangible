@@ -195,7 +195,13 @@ export class Engine {
   private disappear(id: string, tr: Track, t: number): void {
     if (tr.focus.active) this.emit("unfocus", t, tr.conf, { object: id })
     this.emit("disappear", t, tr.conf, { object: id })
-    for (const key of [...this.pairs.keys()]) if (key.split("|").includes(id)) this.pairs.delete(key)
+    // A relation never stays open: a near pair whose member disappears ends with `apart`.
+    for (const key of [...this.pairs.keys()]) {
+      const [a, b] = key.split("|") as [string, string]
+      if (a !== id && b !== id) continue
+      if (this.pairs.get(key)) this.emit("apart", t, tr.conf, { a, b, distance: Number.POSITIVE_INFINITY })
+      this.pairs.delete(key)
+    }
     tr.resetState()
   }
 

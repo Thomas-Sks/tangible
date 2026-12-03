@@ -81,4 +81,10 @@ describe("engine", () => {
     expect(events.some((e) => e.name === "near")).toBe(true)
     expect(events.some((e) => e.name === "rotated" && e.object === "b")).toBe(true)
   })
+
+  it("a near pair whose member disappears ends with apart (relations never stay open)", () => {
+    const b = during(still(poseOf([0.06, 0, 0])), 0, 2000)
+    const { events } = runFixture(synthesize(scene({ things: { a: still(poseOf([0, 0, 0])), b } }), registry), registry, { flushMs: 1000 })
+    expect(checkAll(events, [{ name: "near", object: "b" }, { name: "apart", object: "b", fromMs: 2000 }])).toBeNull()
+  })
 })

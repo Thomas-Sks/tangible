@@ -11,7 +11,7 @@ All thresholds are configurable. Every event carries `confidence` in [0,1] and a
 | `tilted` | inclination vs reference or gravity | configurable |
 | `faceChanged(from,to)` | visible face of a multi-marker object changes | - |
 | `liftedFrom(surface)` / `placedOn(surface)` | object leaves / joins a reference surface (any orientation) | stable 300 ms |
-| `near` / `apart` | 3D distance with hysteresis | configurable pair of thresholds |
+| `near` / `apart` | 3D distance with hysteresis. A near pair whose member disappears ends with `apart` (distance `Infinity`) | configurable pair of thresholds |
 | `enterZone` / `leaveZone` | 3D volume defined relative to a reference | - |
 | `uncertain` | confidence too low | - |
 | `ambiguous` | several valid interpretations (e.g. several objects in `focus`) | - |
