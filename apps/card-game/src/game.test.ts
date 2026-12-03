@@ -64,10 +64,10 @@ describe("real-world spins and pushes", () => {
     expect(r.effects.filter((e) => e.type === "select").map((e) => (e as { monster: number }).monster)).toEqual([1, 2])
   })
 
-  it("pulling back 12 cm is enough to charge again and strike again", async () => {
+  it("pulling back past 16 cm is enough to charge again and strike again", async () => {
     const r = await play(table("short-pullback", 9000, {
-      [P1]: card([{ t: 0, x: -0.15 }, { t: 2200, x: -0.15 }, { t: 2600, x: 0.08 }, { t: 3500, x: 0.08 }, { t: 3900, x: 0.025 },
-        { t: 6500, x: 0.025 }, { t: 6900, x: 0.08 }]),
+      [P1]: card([{ t: 0, x: -0.15 }, { t: 2200, x: -0.15 }, { t: 2600, x: 0.08 }, { t: 3500, x: 0.08 }, { t: 3900, x: -0.02 },
+        { t: 6500, x: -0.02 }, { t: 6900, x: 0.08 }]),
       [P2]: card([{ t: 0, x: 0.15 }]),
     }), fight([1, 2]))
     expect(r.effects.filter((e) => e.type === "strike" && e.from === 0)).toHaveLength(2)
@@ -81,6 +81,14 @@ describe("fight", () => {
     const r = await play(apart(2000), fight([1, 0]))
     expect(r.state.players[0].pips).toBe(3)
     expect(r.state.players[1].pips).toBe(1)
+  })
+
+  it("a push that stops 11 cm away (no full contact) still strikes", async () => {
+    const r = await play(table("reach", 3500, {
+      [P1]: card([{ t: 0, x: -0.2 }, { t: 2200, x: -0.2 }, { t: 2600, x: 0.04 }]),
+      [P2]: card([{ t: 0, x: 0.15 }]),
+    }), fight([1, 2]))
+    expect(r.effects.filter((e) => e.type === "strike" && e.from === 0)).toHaveLength(1)
   })
 
   it("strike: player 1 pushes into a still player 2: only player 1 strikes, damage = pips x power", async () => {

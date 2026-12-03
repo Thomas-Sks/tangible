@@ -29,9 +29,10 @@ export const cameraConfig = { mobility: "fixed", reference: "none" } as const
 
 /**
  * Core thresholds tuned for this game (app configuration, not a core change).
- * Cards touching side by side are about 6.5 cm apart (centre to centre); players pull back about 12 cm to charge again.
+ * A strike lands when the card centres come within 12 cm (cards touching side by side are about 6.5 cm apart),
+ * so a push does not need full contact. Players pull back past 16 cm to charge again.
  */
-export const coreThresholds = { near: { near: 0.09, apart: 0.12 } } as const
+export const coreThresholds = { near: { near: 0.12, apart: 0.16 } } as const
 
 export const playerOf = (objectId: string): Player | null =>
   objectId === CARD_OBJECT_ID[0] ? 0 : objectId === CARD_OBJECT_ID[1] ? 1 : null
