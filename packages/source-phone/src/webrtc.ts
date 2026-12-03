@@ -11,15 +11,37 @@ export interface LinkOptions {
   readonly onStatus?: (s: LinkStatus) => void
 }
 
+/**
+ * Wait until ICE gathering is complete (or `ms` elapsed) so all candidates travel inside the SDP.
+ * One offer and one answer instead of dozens of trickled candidates: the relay stays far below Lambda
+ * concurrency limits (10 on new AWS accounts) and message order no longer matters.
+ */
+function gathered(pc: RTCPeerConnection, ms = 3000): Promise<void> {
+  if (pc.iceGatheringState === "complete") return Promise.resolve()
+  return new Promise((resolve) => {
+    const done = () => { if (pc.iceGatheringState === "complete") { pc.removeEventListener("icegatheringstatechange", done); resolve() } }
+    pc.addEventListener("icegatheringstatechange", done)
+    setTimeout(resolve, ms)
+  })
+}
+
 function wire(pc: RTCPeerConnection, sig: Promise<Signaling>, onStatus?: (s: LinkStatus) => void) {
-  pc.onicecandidate = (e) => { if (e.candidate) void sig.then((s) => s.sendSignal({ kind: "ice", candidate: e.candidate!.toJSON() })) }
+  void sig
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === "connected") onStatus?.("connected")
     if (pc.connectionState === "failed") onStatus?.("failed")
     if (pc.connectionState === "disconnected" || pc.connectionState === "closed") onStatus?.("disconnected")
   }
-  return async (d: SignalData) => {
-    if (d.kind === "ice") await pc.addIceCandidate(d.candidate).catch(() => {})
+  // The relay may deliver messages out of order (one Lambda call per message), so ICE candidates can arrive
+  // before the offer or answer. Keep them until the remote description is set.
+  const pending: RTCIceCandidateInit[] = []
+  return {
+    ice: async (d: SignalData) => {
+      if (d.kind !== "ice") return
+      if (pc.remoteDescription) await pc.addIceCandidate(d.candidate).catch(() => {})
+      else pending.push(d.candidate)
+    },
+    flush: async () => { for (const c of pending.splice(0)) await pc.addIceCandidate(c).catch(() => {}) },
   }
 }
 
@@ -34,7 +56,7 @@ export function receivePhoneStream(o: LinkOptions): { stream: Promise<MediaStrea
   const stream = new Promise<MediaStream>((r) => { resolveStream = r })
   pc.ontrack = (e) => resolveStream(e.streams[0] ?? new MediaStream([e.track]))
   o.onStatus?.("connecting")
-  let onIce: (d: SignalData) => Promise<void> = async () => {}
+  let link: ReturnType<typeof wire> | null = null
   const sig = joinRoom(o.signalingUrl, o.room, "screen", async (m: ServerMessage) => {
     if (m.type === "joined" && m.peers === 0) o.onStatus?.("waiting-for-peer")
     if (m.type === "full") o.onStatus?.("room-full")
@@ -43,12 +65,13 @@ export function receivePhoneStream(o: LinkOptions): { stream: Promise<MediaStrea
     if (m.type !== "signal") return
     if (m.data.kind === "offer") {
       await pc.setRemoteDescription({ type: "offer", sdp: m.data.sdp })
-      const answer = await pc.createAnswer()
-      await pc.setLocalDescription(answer)
-      ;(await sig).sendSignal({ kind: "answer", sdp: answer.sdp! })
-    } else await onIce(m.data)
+      await link?.flush()
+      await pc.setLocalDescription(await pc.createAnswer())
+      await gathered(pc)
+      ;(await sig).sendSignal({ kind: "answer", sdp: pc.localDescription!.sdp })
+    } else await link?.ice(m.data)
   })
-  onIce = wire(pc, sig, o.onStatus)
+  link = wire(pc, sig, o.onStatus)
   sig.catch(() => o.onStatus?.("failed"))
   return { stream, close: () => { pc.close(); void sig.then((s) => s.close()) } }
 }
@@ -64,11 +87,11 @@ export function sendPhoneStream(o: LinkOptions & { readonly stream: MediaStream;
     void sender.setParameters(p).catch(() => {})
   }
   o.onStatus?.("connecting")
-  let onIce: (d: SignalData) => Promise<void> = async () => {}
+  let link: ReturnType<typeof wire> | null = null
   const offer = async () => {
-    const d = await pc.createOffer()
-    await pc.setLocalDescription(d)
-    ;(await sig).sendSignal({ kind: "offer", sdp: d.sdp! })
+    await pc.setLocalDescription(await pc.createOffer())
+    await gathered(pc)
+    ;(await sig).sendSignal({ kind: "offer", sdp: pc.localDescription!.sdp })
   }
   const sig = joinRoom(o.signalingUrl, o.room, "camera", async (m) => {
     if (m.type === "joined" && m.peers === 0) o.onStatus?.("waiting-for-peer")
@@ -76,10 +99,10 @@ export function sendPhoneStream(o: LinkOptions & { readonly stream: MediaStream;
     if (m.type === "peer-left") o.onStatus?.("disconnected")
     if (m.type === "peer" && m.role === "screen") { o.onStatus?.("negotiating"); await offer() }
     if (m.type !== "signal") return
-    if (m.data.kind === "answer") await pc.setRemoteDescription({ type: "answer", sdp: m.data.sdp })
-    else await onIce(m.data)
+    if (m.data.kind === "answer") { await pc.setRemoteDescription({ type: "answer", sdp: m.data.sdp }); await link?.flush() }
+    else await link?.ice(m.data)
   })
-  onIce = wire(pc, sig, o.onStatus)
+  link = wire(pc, sig, o.onStatus)
   sig.catch(() => o.onStatus?.("failed"))
   return { close: () => { pc.close(); void sig.then((s) => s.close()) } }
 }

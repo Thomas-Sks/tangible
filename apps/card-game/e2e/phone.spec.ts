@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-test("phone camera page streams to the game screen over WebRTC (local relay)", async ({ context, page }) => {
+test("phone camera page streams to the game screen over WebRTC", async ({ context, page }) => {
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))
   await page.goto("/")

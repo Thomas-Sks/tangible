@@ -11,7 +11,16 @@ The game works without any of this (USB or laptop webcam on `localhost`). The st
 - `template.src.yaml` + `relay-lambda.js` → `node build-template.mjs` → `dist/template.yaml` (the Lambda is inlined).
 - `deploy-policy.json`: least-privilege IAM policy for the deploying user, scoped to `tangible-demo-*` resources.
 
-## Deploy (done through the AWS API MCP server, equivalent CLI shown)
+## Live deployment
+- Site: https://djgptdc7lb9td.cloudfront.net (stack `tangible-demo`, account 335386869898, eu-north-1)
+- Relay: wss://4fikjl6gi5.execute-api.eu-north-1.amazonaws.com/prod
+- `pnpm e2e:live` runs the phone-pairing test against it.
+
+## Lessons from the first deployment
+- New accounts allow only 10 concurrent Lambda executions. Trickled ICE candidates (about 25 messages in a burst) were rejected with "Internal server error". The link now sends all candidates inside one offer and one answer.
+- Relay messages can arrive out of order (one Lambda call each), and GSI reads are eventually consistent. The table is keyed by room and every read is strongly consistent.
+
+## Deploy (`pnpm deploy` runs these steps; the agent ran them through the AWS API MCP server)
 ```sh
 node infra/build-template.mjs
 aws cloudformation deploy --stack-name tangible-demo --template-file infra/dist/template.yaml --capabilities CAPABILITY_IAM

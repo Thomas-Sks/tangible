@@ -23,7 +23,9 @@
     "mcp": "tsx packages/mcp/src/server.ts",
     "game": "pnpm --filter @tangible-app/card-game play",
     "game:cards": "pnpm --filter @tangible-app/card-game print:cards",
-    "game:replay": "pnpm --filter @tangible-app/card-game replay"
+    "game:replay": "pnpm --filter @tangible-app/card-game replay",
+    "deploy": "node infra/deploy.mjs",
+    "e2e:live": "pnpm --filter @tangible-app/card-game exec playwright test -c playwright.live.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
