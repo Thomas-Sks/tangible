@@ -1,8 +1,9 @@
 // Composition root: camera -> Tangible core -> input interpreter -> game reducer -> Three.js stage, HUD and sound.
 import "@fontsource/creepster"
 import "./style.css"
-import { EVENT_NAMES, createTangible, vec3, type Intrinsics, type DetectionFrame, type DetectionInput, type Pose, type PoseSnapshot, type TangibleEvent } from "@tangible/core"
-import { toJsonl, type Fixture } from "@tangible/core/testing"
+import { createTangible, type Intrinsics, type Pose } from "@tangible/core"
+import type { Fixture } from "@tangible/core/testing"
+import { debugPanel, sessionRecorder } from "@tangible/devtools/debug-hud"
 import { browserCamera, systemClock } from "@tangible/source-browser"
 import { CARD_OBJECT_ID, PLAYERS, cameraConfig, cardDataSchema, cardRegistry, coreThresholds, type Player } from "./cards.js"
 import { MONSTERS } from "./monsters.js"
@@ -27,13 +28,9 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matc
 let state: GameState = initialState()
 let started = false
 let cards: [Pose | null, Pose | null] = [null, null]
-/** Last pose and time of each card: keeps monsters in place through short tracking gaps (motion blur, fingers). */
-const held: Array<{ pose: Pose | null; t: number }> = [{ pose: null, t: -1e9 }, { pose: null, t: -1e9 }]
+/** Monsters stay in place this long when their card is briefly missed (core keeps the last pose while present). */
 const HOLD_MS = 600
-let lastSnapshot: PoseSnapshot | null = null
-const recentEvents: string[] = []
 let stats = { fps: 0, detectMs: 0 }
-let recording: { frames: Fixture["frames"][number][]; header: Fixture["header"] } | null = null
 ;(window as unknown as { __game: () => GameState }).__game = () => state
 
 hud.showScreen("screen-start")
@@ -106,33 +103,23 @@ async function start(remote?: () => Promise<MediaStream>): Promise<void> {
   $("start-error").textContent = ""
   try {
     const camera = browserCamera({ video, width: 1280, height: 720, onStats: (st) => { stats = st }, onResize: applySize, ...(remote ? { stream: remote } : {}) })
-    // Pass-through so a session can be recorded (R key) and replayed later without a camera.
-    const source: DetectionInput = {
-      subscribe: (cb) => camera.subscribe((f: DetectionFrame) => {
-        if (recording) recording.frames.push({ t: Math.round(f.t), markers: f.markers })
-        cb(f)
-      }),
-      start: () => camera.start(), stop: () => camera.stop(),
-    }
+    // R records a session that can be replayed later without a camera (kit brick).
+    const header = (): Fixture["header"] => ({ type: "header", version: 1, name: `monster-mash-${new Date().toISOString().replace(/[:.]/g, "-")}`, intrinsics: camera.intrinsics()!, camera: cameraConfig })
+    const recorder = sessionRecorder(camera, header, { onChange: (on, n) => { $("rec").hidden = !on; hud.say(on ? "Recording…" : `Saved ${n} frames`, "info") } })
+    const source = recorder.input
     const t = await createTangible({
       registry: cardRegistry, registryOptions: { dataSchema: cardDataSchema }, camera: cameraConfig, thresholds: coreThresholds,
       source, clock: systemClock(), autoStart: false,
     })
-    connect(t, interpreter, send)
-    for (const n of EVENT_NAMES) t.on(n, (e) => {
-      const ev = e as TangibleEvent
-      recentEvents.unshift(`${(ev.t / 1000).toFixed(1)}s ${ev.name} ${"object" in ev ? ev.object : "a" in ev ? `${ev.a}/${ev.b}` : ""} ${Math.round(ev.confidence * 100)}%`)
-      recentEvents.length = Math.min(recentEvents.length, 8)
-    })
+    connect(t, new InputInterpreter(), send)
+    // T shows the kit's tracking panel, plus the game's own state.
+    debugPanel(t, { stats: () => stats, extra: () => [`game: phase ${state.phase} · cards touching ${state.near} (strike < ${coreThresholds.near.near * 100} cm, re-arm > ${coreThresholds.near.apart * 100} cm)`] })
     t.poses.subscribe((s) => {
-      lastSnapshot = s
       cards = PLAYERS.map((p) => {
-        const pose = s.objects.find((o) => o.id === CARD_OBJECT_ID[p])?.cameraPose ?? null
-        if (pose) held[p] = { pose, t: s.t }
-        return pose ?? (s.t - held[p]!.t < HOLD_MS ? held[p]!.pose : null)
+        const o = s.objects.find((x) => x.id === CARD_OBJECT_ID[p])
+        return o?.cameraPose ?? (o?.lastSeenT != null && s.t - o.lastSeenT < HOLD_MS ? o.lastCameraPose : null)
       }) as [Pose | null, Pose | null]
     })
-    recordHeader = () => ({ type: "header", version: 1, name: `monster-mash-${new Date().toISOString().replace(/[:.]/g, "-")}`, intrinsics: camera.intrinsics()!, camera: cameraConfig })
     await t.start()
     applySize(camera.intrinsics()!)
     hud.showScreen("screen-title")
@@ -155,41 +142,6 @@ function applySize(k: Intrinsics): void {
 function resize(): void {
   const r = stageEl.getBoundingClientRect()
   stage.resize(Math.round(r.width), Math.round(r.height))
-}
-
-const interpreter = new InputInterpreter()
-let recordHeader: (() => Fixture["header"]) | null = null
-
-function toggleRecording(): void {
-  if (!recordHeader) return
-  if (!recording) {
-    recording = { frames: [], header: recordHeader() }
-    $("rec").hidden = false
-    hud.say("Recording…", "info")
-    return
-  }
-  const t0 = recording.frames[0]?.t ?? 0
-  const fixture: Fixture = { header: recording.header, frames: recording.frames.map((f) => ({ ...f, t: f.t - t0 })) }
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([toJsonl(fixture)], { type: "application/x-ndjson" })), download: `${recording.header.name}.jsonl` })
-  a.click()
-  hud.say(`Saved ${fixture.frames.length} frames`, "info")
-  recording = null
-  $("rec").hidden = true
-}
-
-function renderDebug(): void {
-  const el = $("debug")
-  if (el.hidden || !lastSnapshot) return
-  const objs = PLAYERS.map((p) => lastSnapshot!.objects.find((o) => o.id === CARD_OBJECT_ID[p]))
-  const a = objs[0]?.cameraPose, b = objs[1]?.cameraPose
-  const lines = [
-    `detection ${stats.fps.toFixed(0)} fps · ${stats.detectMs.toFixed(0)} ms`,
-    ...objs.map((o, p) => `P${p + 1}: ${o?.visible ? "seen" : "LOST"} · face ${o?.face ?? "-"} · ${Math.round((o?.confidence ?? 0) * 100)}% · turn ${interpreter.twistDeg(p as Player).toFixed(0)}° (step at ±68°)`),
-    `distance ${a && b ? `${(vec3.distance(a.position, b.position) * 100).toFixed(1)} cm` : "-"} · game near: ${state.near} (strike < ${coreThresholds.near.near * 100} cm, re-arm > ${coreThresholds.near.apart * 100} cm)`,
-    `phase ${state.phase}`,
-    "", ...recentEvents,
-  ]
-  el.textContent = lines.join("\n")
 }
 
 /**
@@ -258,7 +210,6 @@ function loop(now: number): void {
   stage.frame(dt, reducedMotion)
   hud.render(state)
   dread(now)
-  renderDebug()
   requestAnimationFrame(loop)
 }
 
@@ -272,8 +223,7 @@ window.addEventListener("keydown", (ev) => {
   if (ev.target instanceof HTMLButtonElement && (ev.key === "Enter" || ev.key === " ")) return
   if (ev.key === "h" || ev.key === "H") { toggleHowto(); return }
   if (ev.key === "m" || ev.key === "M") { stageEl.classList.toggle("mirrored"); return }
-  if (ev.key === "t" || ev.key === "T") { $("debug").hidden = !$("debug").hidden; return }
-  if (ev.key === "r" || ev.key === "R") { toggleRecording(); return }
+  if ("tTrR".includes(ev.key)) return // handled by the kit's debug panel and recorder
   if (!started) { if (ev.key === "Enter") void start(); return }
   if (ev.key === "Escape" && !$("screen-howto").hidden) { toggleHowto(false); return }
   const k = KEYS[ev.key]

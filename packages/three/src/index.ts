@@ -43,8 +43,11 @@ export function applyIntrinsics(camera: PerspectiveCamera, k: Intrinsics, near =
 }
 
 export interface AnchorOptions {
-  /** Hide anchored objects when not visible (default true). Otherwise they keep their last pose. */
-  readonly hideWhenLost?: boolean
+  /**
+   * Keep showing an object at its last pose for this long after it was last seen (default 600 ms), so short
+   * detection losses (fingers, motion blur) do not make 3D content blink. `Infinity` keeps it while present.
+   */
+  readonly holdMs?: number
 }
 
 /**
@@ -53,10 +56,10 @@ export interface AnchorOptions {
  */
 export function anchor(t: Tangible, anchors: Readonly<Record<string, Object3D>>, opts: AnchorOptions = {}): () => void {
   for (const o of Object.values(anchors)) { o.matrixAutoUpdate = false; o.visible = false }
-  const hide = opts.hideWhenLost ?? true
+  const hold = opts.holdMs ?? 600
   return t.poses.subscribe((s: PoseSnapshot) => {
     const poses = new Map<string, Pose | null>()
-    for (const o of s.objects) poses.set(o.id, o.cameraPose)
+    for (const o of s.objects) poses.set(o.id, o.cameraPose ?? (o.lastSeenT !== null && s.t - o.lastSeenT <= hold ? o.lastCameraPose : null))
     for (const r of s.references) poses.set(r.id, r.cameraPose)
     for (const [id, obj] of Object.entries(anchors)) {
       const p = poses.get(id)
@@ -64,7 +67,7 @@ export function anchor(t: Tangible, anchors: Readonly<Record<string, Object3D>>,
         cvPoseToThreeMatrix(p, obj.matrix)
         obj.matrixWorldNeedsUpdate = true
         obj.visible = true
-      } else if (hide) obj.visible = false
+      } else obj.visible = false
     }
   })
 }

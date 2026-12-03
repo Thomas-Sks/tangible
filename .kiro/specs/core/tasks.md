@@ -92,6 +92,7 @@ Order is by dependency. Each task ends with its tests passing. Ghost use cases a
   - [x] Focus and absolute events with a moving camera, on synthetic scenes (matrix-head-held, ghost-museum)
   - [ ] Same with real recordings
 
+- [x] 17. Lessons from playtests: realism in synthetic scenes, continuity across short losses (faceChanged, rotated), rotated step mode with twistDeg, apart on disappear, held last pose in snapshots, three holdMs, devtools debug-hud; ghost-dial added; card-game workarounds removed
 - [x] 16. Added during implementation
   - JSON scene format (`sceneFromJson`) so agents create fixtures without code (MCP `synthesize_fixture`)
   - `EVENT_CATALOG` (machine-readable event docs, MCP `list_events`)

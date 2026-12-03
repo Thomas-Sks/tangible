@@ -31,6 +31,10 @@ class Track {
   lastFramePose: Pose | null = null
   recent: { t: number; pos: Vec3; rot: Pose["rotation"] }[] = []
   baseline: { pos: Vec3; rot: Pose["rotation"]; incl: number | null } | null = null
+  /** Step mode: orientation at the previous frame, cumulative twist (deg) and current notch. */
+  stepRot: Pose["rotation"] | null = null
+  twistTotal = 0
+  notch = 0
   face = { cur: null as string | null, cand: null as string | null, since: 0 }
   focus = { active: false, since: null as number | null, lost: null as number | null }
   surfaces = new Map<string, Membership>()
@@ -38,7 +42,7 @@ class Track {
   conf = 0
   ambiguity = 0
   /** State when the object last disappeared (kept across resetState) for continuity on reappearance. */
-  lost: { face: string | null; t: number; frame: string; rot: Pose["rotation"] } | null = null
+  lost: { face: string | null; t: number; frame: string; rot: Pose["rotation"]; twistTotal: number; notch: number } | null = null
 
   resetState(): void {
     this.history = []
@@ -50,6 +54,9 @@ class Track {
     this.lastFramePose = null
     this.recent = []
     this.baseline = null
+    this.stepRot = null
+    this.twistTotal = 0
+    this.notch = 0
     this.face = { cur: null, cand: null, since: 0 }
     this.focus = { active: false, since: null, lost: null }
     this.surfaces.clear()
@@ -148,6 +155,8 @@ export class Engine {
         id, present: tr.present, visible: tr.visible,
         pose: tr.visible ? (tr.poses.get(this.frameId) ?? null) : null,
         cameraPose: tr.visible ? (tr.poses.get(CAMERA) ?? null) : null,
+        lastCameraPose: tr.present ? (tr.poses.get(CAMERA) ?? null) : null,
+        lastSeenT: Number.isFinite(tr.lastSeenT) ? tr.lastSeenT : null,
         confidence: tr.visible ? tr.conf : 0,
         face: tr.face.cur, focused: tr.focus.active, surfaces, zones,
       })
@@ -199,7 +208,7 @@ export class Engine {
   private disappear(id: string, tr: Track, t: number): void {
     if (tr.focus.active) this.emit("unfocus", t, tr.conf, { object: id })
     this.emit("disappear", t, tr.conf, { object: id })
-    tr.lost = tr.frame && tr.baseline ? { face: tr.face.cur, t, frame: tr.frame, rot: tr.baseline.rot } : null
+    tr.lost = tr.frame && tr.baseline ? { face: tr.face.cur, t, frame: tr.frame, rot: tr.stepRot ?? tr.baseline.rot, twistTotal: tr.twistTotal, notch: tr.notch } : null
     // A relation never stays open: a near pair whose member disappears ends with `apart`.
     for (const key of [...this.pairs.keys()]) {
       const [a, b] = key.split("|") as [string, string]
@@ -267,7 +276,7 @@ export class Engine {
         // Keep the pre-loss orientation as the rotation baseline: a turn made while hidden still counts.
         // Only when the same face is visible (a flip is reported by faceChanged instead).
         const sameFace = !lost.face || lost.face === this.dominantFace(id, obs)
-        if (sameFace) tr.baseline = { ...tr.baseline!, rot: lost.rot }
+        if (sameFace) { tr.baseline = { ...tr.baseline!, rot: lost.rot }; tr.stepRot = lost.rot; tr.twistTotal = lost.twistTotal; tr.notch = lost.notch }
       }
       this.emit("appear", t, conf, { object: id })
     }
@@ -343,7 +352,25 @@ export class Engine {
 
   private detectMotion(id: string, tr: Track, p: Pose, stable: boolean, conf: number, confRot: number, amb: number, t: number): void {
     const b = tr.baseline!
-    if (!this.absolute) { tr.baseline = { ...b, pos: p.position }; }
+    if (!this.absolute) { tr.baseline = { ...b, pos: p.position } }
+    const twistOf = (from: Pose["rotation"]) => {
+      const rel = quat.mul(quat.conjugate(from), p.rotation)
+      const tw = 2 * Math.atan2(rel[2], rel[3])
+      return { rel, twistDeg: Math.atan2(Math.sin(tw), Math.cos(tw)) * RAD }
+    }
+    if (this.th.rotated.mode === "step") {
+      // Notches every angleDeg of twist about the object's own z axis, like a dial. A notch is reached at 75 % of
+      // the spacing (hysteresis), so a quarter turn back always returns to the previous notch.
+      if (tr.stepRot) tr.twistTotal += twistOf(tr.stepRot).twistDeg
+      tr.stepRot = p.rotation
+      const step = this.th.rotated.angleDeg
+      const dir = tr.twistTotal > (tr.notch + 0.75) * step ? 1 : tr.twistTotal < (tr.notch - 0.75) * step ? -1 : 0
+      if (dir !== 0 && this.gate("rotated", id, confRot, amb, t)) {
+        tr.notch += dir
+        this.emit("rotated", t, confRot, { object: id, angleDeg: step, axis: [0, 0, dir], twistDeg: dir * step, frame: this.frameId })
+        tr.baseline = { ...tr.baseline!, rot: p.rotation }
+      }
+    }
     if (!stable) return
     if (this.absolute) {
       const d = vec3.distance(p.position, b.pos)
@@ -352,14 +379,16 @@ export class Engine {
         tr.baseline = { ...tr.baseline!, pos: p.position }
       }
     }
-    const rel = quat.mul(quat.conjugate(b.rot), p.rotation)
-    const ang = quat.angle(rel) * RAD
-    if (ang > this.th.rotated.angleDeg && this.gate("rotated", id, confRot, amb, t)) {
-      const s = Math.hypot(rel[0], rel[1], rel[2])
-      const axis: Vec3 = s < 1e-9 ? [0, 0, 1] : [rel[0] / s, rel[1] / s, rel[2] / s]
-      const sign = rel[3] < 0 ? -1 : 1
-      this.emit("rotated", t, confRot, { object: id, angleDeg: ang, axis: vec3.scale(axis, sign), frame: this.frameId })
-      tr.baseline = { ...tr.baseline!, rot: p.rotation }
+    if (this.th.rotated.mode === "settled") {
+      const { rel, twistDeg } = twistOf(tr.baseline!.rot)
+      const ang = quat.angle(rel) * RAD
+      if (ang > this.th.rotated.angleDeg && this.gate("rotated", id, confRot, amb, t)) {
+        const s = Math.hypot(rel[0], rel[1], rel[2])
+        const axis: Vec3 = s < 1e-9 ? [0, 0, 1] : [rel[0] / s, rel[1] / s, rel[2] / s]
+        const sign = rel[3] < 0 ? -1 : 1
+        this.emit("rotated", t, confRot, { object: id, angleDeg: ang, axis: vec3.scale(axis, sign), twistDeg, frame: this.frameId })
+        tr.baseline = { ...tr.baseline!, rot: p.rotation }
+      }
     }
     const incl = this.inclination(p)
     const base = tr.baseline!.incl

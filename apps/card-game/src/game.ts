@@ -119,12 +119,8 @@ export function step(s0: GameState, input: GameInput): { state: GameState; effec
       const c = input.cards[p]
       const before = s.players[p].face
       s = setPlayer(s, p, { visible: c.visible, ...(c.visible ? { lastSeenT: input.t } : {}) })
-      // A real flip often hides the card for longer than the core's disappear delay, so the core restarts
-      // tracking on the other face without a faceChanged event. A face change between frames is a flip too.
-      if (c.visible && c.face && c.face !== before) {
-        if (before === null) s = setPlayer(s, p, { face: c.face })
-        else flip(p, c.face)
-      }
+      // Initial face only; later changes come from the core's faceChanged (including flips hidden by the hand).
+      if (c.visible && c.face && before === null) s = setPlayer(s, p, { face: c.face })
     })
     const both = s.players.every((pl) => pl.visible)
     const bothFront = s.players.every((pl) => pl.visible && pl.face === "front")

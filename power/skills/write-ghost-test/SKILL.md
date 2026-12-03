@@ -15,6 +15,11 @@ optional `rules` / `ruleExpect` and `check` on the final snapshot.
 ## Step 2: Register it
 Add it to `ghosts` in `fixtures/scenes/index.ts`, then run `pnpm fixtures:update` to write `fixtures/data/ghost-<name>.jsonl`.
 
+## Step 2b: Realism
+Every ghost case also runs with `realism` (hand occlusion, motion blur). If an expectation fails only there, the core
+lost continuity: fix the core. `realismAllows` may list only events that become physically true under occlusion
+(for example a real `disappear`), with a comment explaining why.
+
 ## Step 3: Interpret a failure
 - If the scene itself is physically wrong (marker out of view, too small, seen from behind), fix the scene.
 - If the core emits the wrong event for a valid scene, fix the core and keep the expectations as written.

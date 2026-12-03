@@ -31,6 +31,13 @@ Describe the gestures in `apps/<name>/src/scene.json` (camera path, keyframes, p
 Run `pnpm vitest run apps/<name>`; it must fail for the new behaviour. Use `synthesize_fixture` + `run_replay` to
 inspect the exact events the core emits for your scene.
 
+## Step 5b: Test like a real table
+Add `"realism": {}` to the scene (hand occlusion during fast turns, motion-blur dropouts) and keep the test green.
+For hand-turned selections or knobs use `thresholds: { rotated: { mode: "step", angleDeg: 90 } }`. Do not re-implement
+flip or rotation continuity in the app: the core reports flips and turns made while the hand hid the object.
+For the live session, `debugPanel(t)` (T key) and `sessionRecorder(source, header)` (R key) from `@tangible/devtools/debug-hud`
+show what the core sees and record sessions you can replay.
+
 ## Step 6: Handlers
 Implement `apps/<name>/src/handlers.ts`. Output goes through the injected `Output` interface so tests can see it.
 Never invent a result on `uncertain` or `ambiguous`: tell the user, ask to retry.

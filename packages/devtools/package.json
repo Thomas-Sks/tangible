@@ -5,13 +5,15 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./sheet": "./src/sheet.ts"
+    "./sheet": "./src/sheet.ts",
+    "./debug-hud": "./src/debug-hud.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview", "e2e": "playwright test"
+    "preview": "vite preview",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@tangible/core": "workspace:*",

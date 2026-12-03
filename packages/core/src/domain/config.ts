@@ -12,7 +12,13 @@ export interface Thresholds {
   /** An object is stable when, over the last `ms`, it stayed within `radius` metres and `rotDeg` degrees of its current pose. */
   readonly stable: { readonly radius: number; readonly rotDeg: number; readonly ms: number }
   readonly moved: { readonly distance: number }
-  readonly rotated: { readonly angleDeg: number }
+  /**
+   * `settled` (default): one event once the object turned more than angleDeg and is still again.
+   * `step`: notches every angleDeg of twist about the object's own z axis (a notch is reached at 75 % of the spacing),
+   * emitted while it is turning
+   * (knobs, dials, hand-turned objects that are never still).
+   */
+  readonly rotated: { readonly angleDeg: number; readonly mode: "settled" | "step" }
   readonly tilted: { readonly angleDeg: number }
   readonly faceChanged: { readonly stableMs: number; readonly hysteresis: number }
   /**
@@ -35,7 +41,7 @@ export const defaultThresholds: Thresholds = {
   focus: { minSize: 0.008, zone: { x: [0.25, 0.75], y: [0.25, 0.75] }, stableMs: 300, unfocusMs: 300 },
   stable: { radius: 0.012, rotDeg: 6, ms: 300 },
   moved: { distance: 0.02 },
-  rotated: { angleDeg: 15 },
+  rotated: { angleDeg: 15, mode: "settled" },
   tilted: { angleDeg: 15 },
   faceChanged: { stableMs: 200, hysteresis: 1.2 },
   continuity: { reappearMs: 2000 },

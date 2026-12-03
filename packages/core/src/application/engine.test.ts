@@ -100,4 +100,15 @@ describe("engine", () => {
     const { events } = runFixture(f, registry, { flushMs: 0 })
     expect(checkNone(events, { name: "rotated" })).toBeNull()
   })
+
+  it("snapshot keeps the last pose while the object is present but missed for a few frames", () => {
+    const f = synthesize(scene({ occlusions: [{ thing: "a", fromMs: 1000, toMs: 1300 }] }), registry)
+    const { snapshots } = runFixture(f, registry, { flushMs: 0, snapshots: true })
+    const during = snapshots.find((s) => s.t >= 1150 && s.t < 1300)!.objects.find((o) => o.id === "a")!
+    expect(during.visible).toBe(false)
+    expect(during.present).toBe(true)
+    expect(during.cameraPose).toBeNull()
+    expect(during.lastCameraPose).not.toBeNull()
+    expect(during.lastSeenT).toBeLessThan(1000)
+  })
 })

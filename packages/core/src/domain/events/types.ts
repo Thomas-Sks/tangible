@@ -6,7 +6,8 @@ export interface EventPayloads {
   focus: { object: string }
   unfocus: { object: string }
   moved: { object: string; from: Vec3; to: Vec3; distance: number; frame: string }
-  rotated: { object: string; angleDeg: number; axis: Vec3; frame: string }
+  /** `twistDeg`: signed turn about the object's own z axis (positive = counter-clockwise seen from +z). */
+  rotated: { object: string; angleDeg: number; axis: Vec3; twistDeg: number; frame: string }
   tilted: { object: string; inclinationDeg: number; fromDeg: number; relativeTo: "reference" | "gravity" }
   faceChanged: { object: string; from: string; to: string }
   liftedFrom: { object: string; reference: string; surface: string }
@@ -39,6 +40,10 @@ export interface ObjectState {
   /** Pose in `PoseSnapshot.frame`. */
   readonly pose: Pose | null
   readonly cameraPose: Pose | null
+  /** Last known pose in the camera frame while the object is present, even if this frame missed it (short losses). */
+  readonly lastCameraPose: Pose | null
+  /** Time the object was last seen, ms (null if never). */
+  readonly lastSeenT: number | null
   readonly confidence: number
   readonly face: string | null
   readonly focused: boolean

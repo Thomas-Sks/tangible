@@ -11,7 +11,7 @@ All thresholds are configurable. Every event carries `confidence` in [0,1] and a
 | `disappear` | absent longer than | 500 ms |
 | `focus` / `unfocus` | large apparent size AND in the central image zone AND stable | 300 ms |
 | `moved` | displacement in stable frame, then stable | > 2 cm |
-| `rotated` | rotation around the object's own axis, any spatial orientation | > 15 deg |
+| `rotated` | `settled` (default): rotation > angleDeg, then still. `step`: one event per notch of twist about the object's own z axis, while turning (notch reached at 75 %). Payload has signed `twistDeg` | > 15 deg |
 | `tilted` | inclination vs reference or gravity | configurable |
 | `faceChanged(from,to)` | visible face of a multi-marker object changes | - |
 | `liftedFrom(surface)` / `placedOn(surface)` | object leaves / joins a reference surface (any orientation) | stable 300 ms |

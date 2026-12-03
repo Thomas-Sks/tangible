@@ -10,3 +10,12 @@
 - **OpenCV.js memory**: `cv.Mat` and vectors must be `.delete()`d; run in a Web Worker; build a minimal bundle (core, imgproc, calib3d, objdetect). Default build lacks `solvePnPGeneric`.
 - **Safari iOS**: needs HTTPS, user gesture for camera, `playsinline`; test WASM perf on a real device; DeviceOrientation needs an explicit permission request.
 - **Mobile camera, no reference**: no absolute events (R6).
+
+## Lessons from real tables (Monster Mash playtests)
+- **Real flips hide the object.** A hand covers a card while turning it, often longer than `disappearMs`. The core keeps continuity for `continuity.reappearMs` (2 s): reappearing on another face emits `faceChanged`, a turn made while hidden emits `rotated`. Do not re-implement this in an app.
+- **Gestures that are never still.** Anything gated on stability (`rotated` settled, `moved`) arrives late or never while a hand keeps moving the object. Use `rotated.mode: "step"` for knobs, dials and hand-turned selections.
+- **Relations always close.** A `near` pair whose member disappears ends with `apart` (distance `Infinity`). Apps that wait for `apart` (to re-arm an action) no longer get stuck.
+- **Short losses.** Snapshots keep `lastCameraPose` and `lastSeenT` while an object is present; `@tangible/three` holds 3D content for 600 ms. Do not blink content on a single missed frame.
+- **Synthetic scenes are too clean.** Run important scenes with `realism` (hand occlusion while turning fast, motion-blur dropouts). The ghost harness does it for every ghost case. `realismAllows` may only list events that become physically true (a real `disappear`), never a core error.
+- **Distances are app configuration.** `near`/`apart` defaults suit objects a few centimetres apart; tune them in the app's thresholds (the card game uses 12 / 16 cm).
+- **AWS relay.** New accounts allow 10 concurrent Lambda executions: trickled ICE (dozens of messages) gets "Internal server error". Send candidates inside one offer and one answer. One Lambda call per message means messages can arrive out of order, and GSI reads are eventually consistent: key tables by the lookup you need and read with `ConsistentRead`.

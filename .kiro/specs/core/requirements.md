@@ -59,7 +59,8 @@ All thresholds are configurable. Every event carries `t` (from `Clock`), the inv
 - R7.1 `appear`: object seen in at least 3 of the last 5 frames. `disappear`: absent for more than 500 ms.
 - R7.2 `focus` / `unfocus`: object with a large apparent size, in the central image zone, stable for more than 300 ms.
 - R7.3 `moved`: displacement above 2 cm in the stable frame, then stable.
-- R7.4 `rotated`: rotation above 15 degrees around the object's own axis, whatever its orientation in space.
+- R7.4 `rotated`: rotation above 15 degrees around the object's own axis, whatever its orientation in space. Mode `step`: one event per notch of twist about the object's own z axis while it is turning (hand-turned knobs and selections). The payload carries a signed `twistDeg`.
+- R7.11 Continuity: WHEN an object reappears within `continuity.reappearMs` after `disappear`, THE SYSTEM SHALL emit `faceChanged` if its face changed and count a turn made while hidden toward `rotated`.
 - R7.5 `tilted`: inclination relative to the reference or to gravity.
 - R7.6 `faceChanged(from, to)`: the visible face of a multi-marker object changes.
 - R7.7 `liftedFrom(surface)` / `placedOn(surface)`: the object leaves or joins a reference surface of any orientation, stable for 300 ms.
@@ -75,6 +76,7 @@ THE SYSTEM SHALL attach a `confidence` in [0, 1] to every event. It SHALL decrea
 THE SYSTEM SHALL emit `near` / `apart` from the 3D distance with hysteresis, and `enterZone` / `leaveZone` for 3D volumes defined relative to a reference.
 - R9.1 (bonus) `stacked`.
 - R9.2 Hysteresis SHALL prevent repeated `near` / `apart` when the distance jitters around the threshold.
+- R9.3 WHEN a member of a `near` pair disappears, THE SYSTEM SHALL emit `apart` (a relation never stays open).
 
 ### R10 Registry
 THE SYSTEM SHALL load a declarative registry (objects, markers and relative poses, references, surfaces, zones, `data`).
@@ -93,6 +95,7 @@ THE SYSTEM SHALL record a session and replay it without a camera, deterministica
 - R12.2 Fixture format: header (camera parameters, configuration, device) and one line per frame `{ t, markers: [{ id, corners }], motion? }`.
 - R12.3 A synthetic-scene generator SHALL produce fixtures from a described scene (camera path, object poses) so an agent can create tests without a camera.
 - R12.4 THE SYSTEM SHALL provide assertions on event sequences (order, timing windows, confidence ranges).
+- R12.5 The synthetic generator SHALL offer a `realism` option (hand occlusion during fast turns, motion-blur dropouts); every ghost case SHALL also pass with it.
 
 ### R13 Camera
 THE SYSTEM SHALL handle camera calibration (ChArUco board; fallback: estimation from the field of view with reduced confidence) and mirroring of the front camera.

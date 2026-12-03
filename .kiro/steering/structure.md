@@ -14,7 +14,7 @@ packages/
   source-replay/   DetectionInput from a fixture, recorder, contract test, CLI `pnpm replay`
   motion-device/   DeviceMotion -> MotionInput (gravity in the camera frame)
   three/           Three.js anchoring, OpenCV -> Three.js conversion, intrinsics -> camera
-  devtools/        marker sheet PDF/SVG, debug overlay, live page (camera, recorder, replay viewer), E2E
+  devtools/        marker sheet PDF/SVG, debug overlay, debug-hud (T panel, R recorder for any app), live page, E2E
   source-phone/    phone rear camera -> WebRTC -> screen (MediaStream for source-browser); local pairing relay
   mcp/             MCP server used by the Kiro Power
 apps/              one folder per app (composition roots), created with scaffold_app
