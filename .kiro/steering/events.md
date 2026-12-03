@@ -25,4 +25,5 @@ Never emit an event you are not sure of: emit `uncertain` or `ambiguous`.
 Absolute events (`moved`, `liftedFrom`, `placedOn`) are disabled when the camera is mobile and no reference is visible. Relative events stay on.
 Surfaces and zones belong to a reference, so `placedOn`, `liftedFrom`, `enterZone`, `leaveZone` are only evaluated while that reference is visible.
 Stability = the object stayed within `stable.radius` (12 mm) and `stable.rotDeg` (6°) of its current pose for `stable.ms` (300 ms).
+Continuity (`continuity.reappearMs`, 2 s): an object that reappears soon after `disappear` keeps its history. A different face emits `faceChanged`, and a turn made while it was hidden emits `rotated`. Real hands hide objects while turning or flipping them.
 Machine-readable catalogue: `EVENT_CATALOG` in `packages/core/src/domain/events/catalog.ts` (also served by the MCP tool `list_events`).

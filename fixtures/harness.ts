@@ -32,6 +32,16 @@ export function defineReplayTests(cases: readonly SceneCase[]): void {
       expect(problem, `${problem}\nAll events:\n${run.events.map((e) => `${e.t} ${e.name} ${JSON.stringify(e)}`).join("\n")}`).toBeNull()
     })
 
+    it(`${name}: expectations still hold with real-world losses (hand covering turns, motion blur)`, () => {
+      // Synthesized on the fly (no fixture file): same scene, plus the detection losses a real table produces.
+      const real = synthesize({ ...c.scene, realism: {} }, registry)
+      const run = runFixture(real, registry, { flushMs: 0, ...(c.thresholds ? { thresholds: c.thresholds } : {}) })
+      const events = run.events.filter((e) => e.t <= c.scene.durationMs)
+      const forbid = (c.forbid ?? []).filter((f) => !c.realismAllows?.includes(f.name))
+      const problem = checkAll(events, c.expect, forbid) ?? c.check?.(events, run.final, run.absoluteEnabledAt) ?? null
+      expect(problem, `${problem}\nAll events:\n${events.map((e) => `${e.t} ${e.name} ${JSON.stringify(e)}`).join("\n")}`).toBeNull()
+    })
+
     it(`${name}: public API replay gives the same events as the direct run`, async () => {
       const replayed = parseJsonl(readFileSync(file, "utf8"))
       const direct = runFixture(replayed, registry, { flushMs: 1000, ...(c.thresholds ? { thresholds: c.thresholds } : {}) }).events

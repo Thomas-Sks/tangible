@@ -30,4 +30,7 @@ export const ghostCubes: SceneCase = {
     { name: "apart", object: "b", fromMs: 8000, toMs: 10500 },
   ],
   forbid: [{ name: "faceChanged", object: "b" }, { name: "disappear", object: "a" }],
+  // With realism the hand truly hides cube a for ~0.7 s while flipping it, so `disappear` is correct there.
+  // The flip must still be reported (faceChanged across the loss, core continuity rule).
+  realismAllows: ["disappear"],
 }

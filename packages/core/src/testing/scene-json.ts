@@ -31,6 +31,7 @@ export const sceneJsonSchema = z.strictObject({
     /** Time windows [from, to) during which the thing is in the scene. Default: always. */
     present: z.array(z.tuple([num, num])).optional(),
   })),
+  realism: z.strictObject({ handTurnDegPerSec: num.positive().optional(), blurPxPerFrame: num.positive().optional() }).optional(),
   occlusions: z.array(z.strictObject({ marker: z.number().int().optional(), thing: z.string().optional(), fromMs: num, toMs: num })).optional(),
 })
 export type SceneJson = z.input<typeof sceneJsonSchema>
@@ -54,6 +55,7 @@ export function sceneFromJson(input: unknown): Scene {
     name: s.name, ...(s.description ? { description: s.description } : {}), intrinsics: k, camera: s.camera, fps: s.fps,
     durationMs: s.durationMs, cameraPose, things, noisePx: s.noisePx, seed: s.seed,
     ...(s.gravityWorld ? { gravityWorld: s.gravityWorld as Vec3 } : {}),
+    ...(s.realism ? { realism: Object.fromEntries(Object.entries(s.realism).filter(([, v]) => v !== undefined)) } : {}),
     ...(s.occlusions ? { occlusions: s.occlusions.map((o) => ({ fromMs: o.fromMs, toMs: o.toMs, ...(o.marker !== undefined ? { marker: o.marker } : {}), ...(o.thing ? { thing: o.thing } : {}) })) } : {}),
   }
 }

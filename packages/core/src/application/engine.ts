@@ -13,6 +13,8 @@ import type { Registry, Surface, Zone } from "../domain/registry/registry.js"
 import type { DetectionFrame, MotionSample } from "../ports/in/detection-input.js"
 
 const CAMERA = "camera"
+/** `lost` is consumed by the first frame after reappearance (appear + face detection), then cleared. */
+const queueLostClear = (tr: { lost: unknown; present: boolean; face: { cur: string | null } }) => { if (tr.present && tr.face.cur !== null) tr.lost = null }
 const RAD = 180 / Math.PI
 
 interface Smoother { filter: PoseFilter; lastT: number }
@@ -35,6 +37,8 @@ class Track {
   zones = new Map<string, Membership>()
   conf = 0
   ambiguity = 0
+  /** State when the object last disappeared (kept across resetState) for continuity on reappearance. */
+  lost: { face: string | null; t: number; frame: string; rot: Pose["rotation"] } | null = null
 
   resetState(): void {
     this.history = []
@@ -195,6 +199,7 @@ export class Engine {
   private disappear(id: string, tr: Track, t: number): void {
     if (tr.focus.active) this.emit("unfocus", t, tr.conf, { object: id })
     this.emit("disappear", t, tr.conf, { object: id })
+    tr.lost = tr.frame && tr.baseline ? { face: tr.face.cur, t, frame: tr.frame, rot: tr.baseline.rot } : null
     // A relation never stays open: a near pair whose member disappears ends with `apart`.
     for (const key of [...this.pairs.keys()]) {
       const [a, b] = key.split("|") as [string, string]
@@ -257,6 +262,13 @@ export class Engine {
       tr.present = true
       this.rebase(tr, framePose, t)
       tr.frame = this.frameId
+      const lost = tr.lost
+      if (lost && lost.frame === this.frameId && t - lost.t <= this.th.continuity.reappearMs) {
+        // Keep the pre-loss orientation as the rotation baseline: a turn made while hidden still counts.
+        // Only when the same face is visible (a flip is reported by faceChanged instead).
+        const sameFace = !lost.face || lost.face === this.dominantFace(id, obs)
+        if (sameFace) tr.baseline = { ...tr.baseline!, rot: lost.rot }
+      }
       this.emit("appear", t, conf, { object: id })
     }
 
@@ -269,6 +281,7 @@ export class Engine {
     const stable = this.isStable(tr, framePose, t)
 
     this.detectFocus(id, tr, largest, conf, 0, t, k)
+    queueLostClear(tr)
     this.detectMotion(id, tr, framePose, stable, conf, confRot, ambiguity, t)
     this.detectFace(id, tr, obs, conf, 0, t)
     this.detectMemberships(id, tr, conf, 0, t)
@@ -359,6 +372,16 @@ export class Engine {
     }
   }
 
+  private dominantFace(id: string, obs: readonly MarkerObservation[]): string | null {
+    const def = this.registry.objects.get(id)!
+    if (new Set(def.markers.map((m) => m.face)).size < 2) return null
+    const w = new Map<string, number>()
+    for (const o of obs) w.set(o.ref.face, (w.get(o.ref.face) ?? 0) + o.weight)
+    let dom: string | null = null, best = -1
+    for (const [face, weight] of w) if (weight > best) { dom = face; best = weight }
+    return dom
+  }
+
   private detectFace(id: string, tr: Track, obs: MarkerObservation[], conf: number, amb: number, t: number): void {
     const def = this.registry.objects.get(id)!
     if (new Set(def.markers.map((m) => m.face)).size < 2) return
@@ -368,7 +391,16 @@ export class Engine {
     let domW = -1
     for (const [face, weight] of w) if (weight > domW) { dom = face; domW = weight }
     const f = tr.face
-    if (f.cur === null) { f.cur = dom; return }
+    if (f.cur === null) {
+      f.cur = dom
+      // A real flip often hides the object longer than the disappear delay (a hand covers it while turning).
+      // Reappearing on another face soon after is still a face change.
+      const lost = tr.lost
+      if (lost && lost.face && lost.face !== dom && t - lost.t <= this.th.continuity.reappearMs && this.gate("faceChanged", id, conf, amb, t)) {
+        this.emit("faceChanged", t, conf, { object: id, from: lost.face, to: dom })
+      }
+      return
+    }
     if (dom === f.cur) { f.cand = null; return }
     if (domW <= (w.get(f.cur) ?? 0) * this.th.faceChanged.hysteresis) return
     if (f.cand !== dom) { f.cand = dom; f.since = t; return }

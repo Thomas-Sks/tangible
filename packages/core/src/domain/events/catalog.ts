@@ -9,7 +9,7 @@ export const EVENT_CATALOG: Readonly<Record<EventName, { readonly family: "prese
   moved: { family: "absolute", payload: "object, from, to, distance (m), frame", when: "object moved more than moved.distance in the stable frame, then became stable", thresholds: "moved, stable" },
   rotated: { family: "relative", payload: "object, angleDeg, axis (object frame), frame", when: "object turned more than rotated.angleDeg about any of its own axes, then became stable", thresholds: "rotated, stable" },
   tilted: { family: "relative", payload: "object, inclinationDeg, fromDeg, relativeTo", when: "angle between the object's z axis and up (reference z or gravity) changed by more than tilted.angleDeg", thresholds: "tilted" },
-  faceChanged: { family: "relative", payload: "object, from, to", when: "the dominant visible face of a multi-face object changed for faceChanged.stableMs", thresholds: "faceChanged" },
+  faceChanged: { family: "relative", payload: "object, from, to", when: "the dominant visible face of a multi-face object changed for faceChanged.stableMs, or the object reappeared on another face within continuity.reappearMs", thresholds: "faceChanged, continuity" },
   liftedFrom: { family: "absolute", payload: "object, reference, surface", when: "object left a reference surface for surface.stableMs", thresholds: "surface" },
   placedOn: { family: "absolute", payload: "object, reference, surface", when: "object rests on a reference surface (within contactDistance of restHeight) for surface.stableMs", thresholds: "surface" },
   near: { family: "relation", payload: "a, b, distance (m)", when: "3D distance between two objects below near.near", thresholds: "near" },

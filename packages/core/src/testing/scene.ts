@@ -34,6 +34,18 @@ export interface Scene {
   readonly gravityWorld?: Vec3
   /** Blur value reported for every detection (default none). */
   readonly blur?: number
+  /**
+   * Real-world detection losses (default off). A real hand covers an object while turning it, and fast moves blur
+   * markers so the detector misses them. Turn this on to test that an app survives real-world capture conditions.
+   */
+  readonly realism?: Realism
+}
+
+export interface Realism {
+  /** Hide a thing entirely while it turns faster than this (a hand covers it), degrees per second. Default 120. */
+  readonly handTurnDegPerSec?: number
+  /** Drop a marker whose corners move more than this between frames (motion blur), pixels. Default 18. */
+  readonly blurPxPerFrame?: number
 }
 
 /** Project a scene into detection frames, as a perfect-ish detector would (optionally noisy and occluded). */
@@ -45,6 +57,17 @@ export function synthesize(scene: Scene, registry: Registry): Fixture {
   const ids = [...registry.markers.keys()].sort((a, b) => a - b)
   const n = Math.floor((scene.durationMs / 1000) * scene.fps)
   const frames: FixtureFrame[] = []
+  const realism = scene.realism
+  const turnMax = ((realism?.handTurnDegPerSec ?? 120) * Math.PI) / 180
+  const blurMax = realism?.blurPxPerFrame ?? 18
+  const prevCorners = new Map<number, Pt[]>()
+  const dtSec = 1 / scene.fps
+  const turning = (thing: string, t: number): boolean => {
+    if (!realism) return false
+    const a = scene.things[thing]?.(t - dtSec * 1000), b = scene.things[thing]?.(t)
+    if (!a || !b) return false
+    return quat.angle(quat.mul(quat.conjugate(a.rotation), b.rotation)) / dtSec > turnMax
+  }
 
   for (let i = 0; i <= n; i++) {
     const t = Math.round((i * 1000) / scene.fps)
@@ -52,9 +75,11 @@ export function synthesize(scene: Scene, registry: Registry): Fixture {
     if (!cam) continue
     const worldToCam = pose.invert(cam)
     const markers: FixtureMarker[] = []
+    const hidden = new Set(Object.keys(scene.things).filter((th) => turning(th, t)))
     for (const id of ids) {
       const ref = registry.markers.get(id)!
       if (scene.occlusions?.some((o) => t >= o.fromMs && t < o.toMs && (o.marker === id || o.thing === ref.owner))) continue
+      if (hidden.has(ref.owner)) { prevCorners.delete(id); continue }
       const owner = scene.things[ref.owner]?.(t)
       if (!owner) continue
       const m = pose.compose(worldToCam, pose.compose(owner, ref.pose))
@@ -67,6 +92,9 @@ export function synthesize(scene: Scene, registry: Registry): Fixture {
       if (pts.some((p) => p[0] < 0 || p[1] < 0 || p[0] > k.width || p[1] > k.height)) continue
       const side = Math.hypot(pts[1]![0] - pts[0]![0], pts[1]![1] - pts[0]![1])
       if (side < minSide) continue
+      const before = prevCorners.get(id)
+      prevCorners.set(id, pts)
+      if (realism && before && Math.max(...pts.map((p, k) => Math.hypot(p[0] - before[k]![0], p[1] - before[k]![1]))) > blurMax) continue
       markers.push({ id, corners: pts as unknown as FixtureMarker["corners"], ...(scene.blur !== undefined ? { blur: scene.blur } : {}) })
     }
     const frame: FixtureFrame = scene.gravityWorld

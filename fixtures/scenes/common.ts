@@ -15,6 +15,11 @@ export interface SceneCase {
   readonly rules?: unknown
   /** Events that declarative rules must produce (checked through the public API replay). */
   readonly ruleExpect?: readonly { readonly name: string; readonly fromMs?: number; readonly toMs?: number }[]
+  /**
+   * Events that become physically true when `realism` is on (a hand really hides the object), and so may appear
+   * in the realism run despite `forbid`. Must stay short and justified: never use it to hide a core error.
+   */
+  readonly realismAllows?: readonly import("@tangible/core").EventName[]
   /** Additional assertions on the replay result. Return an error message or null. */
   readonly check?: (events: readonly TangibleEvent[], final: import("@tangible/core").PoseSnapshot, absoluteAt: ReadonlyMap<number, boolean>) => string | null
 }

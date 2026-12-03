@@ -15,6 +15,11 @@ export interface Thresholds {
   readonly rotated: { readonly angleDeg: number }
   readonly tilted: { readonly angleDeg: number }
   readonly faceChanged: { readonly stableMs: number; readonly hysteresis: number }
+  /**
+   * An object that reappears within `reappearMs` after `disappear` keeps its continuity: a different face emits
+   * faceChanged and a different orientation emits rotated (a hand often hides an object while turning it).
+   */
+  readonly continuity: { readonly reappearMs: number }
   readonly surface: { readonly stableMs: number }
   readonly zone: { readonly stableMs: number; readonly margin: number }
   readonly near: { readonly near: number; readonly apart: number }
@@ -33,6 +38,7 @@ export const defaultThresholds: Thresholds = {
   rotated: { angleDeg: 15 },
   tilted: { angleDeg: 15 },
   faceChanged: { stableMs: 200, hysteresis: 1.2 },
+  continuity: { reappearMs: 2000 },
   surface: { stableMs: 300 },
   zone: { stableMs: 150, margin: 0.01 },
   near: { near: 0.1, apart: 0.15 },

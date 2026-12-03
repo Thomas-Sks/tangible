@@ -87,4 +87,17 @@ describe("engine", () => {
     const { events } = runFixture(synthesize(scene({ things: { a: still(poseOf([0, 0, 0])), b } }), registry), registry, { flushMs: 1000 })
     expect(checkAll(events, [{ name: "near", object: "b" }, { name: "apart", object: "b", fromMs: 2000 }])).toBeNull()
   })
+
+  it("continuity: a turn made while the object was hidden < 2 s still emits rotated", () => {
+    const path = keyframes([{ t: 0, pose: poseOf([0, 0, 0]) }, { t: 1500, pose: poseOf([0, 0, 0]) }, { t: 2500, pose: poseOf([0, 0, 0], [0, 0, 1], 1.2) }])
+    const f = synthesize(scene({ things: { ref: still(poseOf([-0.2, 0.1, 0])), a: path }, occlusions: [{ thing: "a", fromMs: 1500, toMs: 2700 }] }), registry)
+    const { events } = runFixture(f, registry, { flushMs: 0 })
+    expect(checkAll(events, [{ name: "disappear", object: "a" }, { name: "appear", object: "a", fromMs: 2700 }, { name: "rotated", object: "a", fromMs: 2700 }])).toBeNull()
+  })
+  it("continuity: after more than 2 s hidden, the object starts fresh (no rotated)", () => {
+    const path = keyframes([{ t: 0, pose: poseOf([0, 0, 0]) }, { t: 1500, pose: poseOf([0, 0, 0]) }, { t: 2500, pose: poseOf([0, 0, 0], [0, 0, 1], 1.2) }])
+    const f = synthesize(scene({ durationMs: 6000, things: { ref: still(poseOf([-0.2, 0.1, 0])), a: path }, occlusions: [{ thing: "a", fromMs: 1500, toMs: 4500 }] }), registry)
+    const { events } = runFixture(f, registry, { flushMs: 0 })
+    expect(checkNone(events, { name: "rotated" })).toBeNull()
+  })
 })
