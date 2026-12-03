@@ -1,0 +1,22 @@
+{
+  "name": "@tangible/three",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tangible/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "three": ">=0.160"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "three": ">=0.160"
+  }
+}
