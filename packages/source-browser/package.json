@@ -1,0 +1,9 @@
+{
+  "name": "@tangible/source-browser",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./detector": "./src/detector.ts", "./opencv": "./src/opencv.ts", "./opencv-node": "./src/opencv-node.ts" },
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": { "@tangible/core": "workspace:*", "@techstark/opencv-js": "5.0.0-release.1" }
+}
