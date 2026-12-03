@@ -24,7 +24,7 @@
         <button id="btn-print" type="button">Print the cards</button>
         <button id="btn-howto" type="button">How to play</button>
       </div>
-      <p class="hint">Point the camera down at the table. Keyboard: Enter to start, H for help, M to mirror the view.</p>
+      <p class="hint">Point the camera down at the table. Keyboard: Enter to start, H for help, M to mirror the view, T for tracking info, R to record a session.</p>
       <p id="start-error" class="error" role="alert"></p>
     </section>
 
@@ -109,6 +109,8 @@
     </section>
   </main>
 
+  <pre id="debug" class="debug" hidden aria-label="Tracking debug"></pre>
+  <div id="rec" class="rec" hidden>● REC (press R to stop and save)</div>
   <div id="banner" class="banner" aria-hidden="true"></div>
   <p id="caption" class="caption"></p>
   <div id="announcer" class="visually-hidden" aria-live="polite"></div>

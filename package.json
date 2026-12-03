@@ -22,7 +22,8 @@
     "e2e": "pnpm --filter @tangible/devtools e2e && pnpm --filter @tangible-app/card-game e2e",
     "mcp": "tsx packages/mcp/src/server.ts",
     "game": "pnpm --filter @tangible-app/card-game play",
-    "game:cards": "pnpm --filter @tangible-app/card-game print:cards"
+    "game:cards": "pnpm --filter @tangible-app/card-game print:cards",
+    "game:replay": "pnpm --filter @tangible-app/card-game replay"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

@@ -1,8 +1,8 @@
 // Test helpers: describe card gestures as a synthetic scene, replay it through the real core and the game.
 import { createTangible, loadRegistry } from "@tangible/core"
-import { sceneFromJson, synthesize, type SceneJson } from "@tangible/core/testing"
+import { sceneFromJson, synthesize, type Fixture, type SceneJson } from "@tangible/core/testing"
 import { replaySource, VirtualClock } from "@tangible/source-replay"
-import { cameraConfig, cardDataSchema, cardRegistry } from "./cards.js"
+import { cameraConfig, cardDataSchema, cardRegistry, coreThresholds } from "./cards.js"
 import { initialState, step, type Effect, type GameInput, type GameState } from "./game.js"
 import { connect, InputInterpreter } from "./input.js"
 
@@ -37,9 +37,14 @@ export interface PlayResult { readonly state: GameState; readonly effects: Array
 /** Replay a scene through createTangible (same path as live), the interpreter and the reducer. */
 export async function play(scene: SceneJson, start: GameState = initialState(), extra: GameInput[] = []): Promise<PlayResult> {
   const registry = loadRegistry(cardRegistry, { dataSchema: cardDataSchema })
-  const fixture = synthesize(sceneFromJson(scene), registry)
+  return playFixture(synthesize(sceneFromJson(scene), registry), start, extra)
+}
+
+/** Replay a recorded or synthetic fixture through the game. */
+export async function playFixture(fixture: Fixture, start: GameState = initialState(), extra: GameInput[] = []): Promise<PlayResult> {
+  const registry = loadRegistry(cardRegistry, { dataSchema: cardDataSchema })
   const clock = new VirtualClock()
-  const t = await createTangible({ registry, camera: cameraConfig, source: replaySource(fixture, clock, 0), clock, autoStart: false })
+  const t = await createTangible({ registry, camera: cameraConfig, thresholds: coreThresholds, source: replaySource(fixture, clock, 0), clock, autoStart: false })
   let state = start
   const effects: Array<Effect & { t: number }> = []
   const inputs: GameInput[] = []

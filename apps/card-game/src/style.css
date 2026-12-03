@@ -111,3 +111,8 @@ button.big { font: 400 1.9rem/1 "Creepster", system-ui, sans-serif; letter-spaci
   .banner.show { opacity: 1; }
 }
 @media (max-width: 720px) { .split { grid-template-columns: 1fr; } .corner { width: 46vw; } .select .name { font-size: 1.9rem; } }
+
+.debug { position: fixed; left: 1vw; bottom: 1vh; margin: 0; padding: 0.6rem 0.8rem; max-width: 46rem; background: rgba(0, 0, 0, 0.78); color: #b9ffb0; font: 12px/1.45 ui-monospace, Menlo, monospace; border-radius: 8px; white-space: pre; pointer-events: none; z-index: 5; }
+.rec { position: fixed; right: 1vw; bottom: 1vh; padding: 0.4rem 0.8rem; border-radius: 999px; background: #8b0016; color: #fff; font-weight: 700; z-index: 5; }
+.hud-help.warn { color: #1a0a00; background: var(--pumpkin); font-weight: 700; animation: pulse-warn 1s infinite alternate; }
+@keyframes pulse-warn { from { opacity: 0.75; } to { opacity: 1; } }

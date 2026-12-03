@@ -59,6 +59,12 @@ export class Hud {
       $("#countdown-round").textContent = s.after === "resume" ? "Resume" : `Round ${s.round}`
     }
     if (s.phase === "fight" || s.phase === "round-over" || s.phase === "paused" || s.phase === "countdown") PLAYERS.forEach((p) => this.renderCorner(p, s))
+    if (s.phase === "fight") {
+      // Energy only fills while the cards are apart: say so when they are still touching.
+      const help = $(".hud-help")
+      help.classList.toggle("warn", s.near)
+      help.textContent = s.near ? "Pull your cards apart to charge!" : "Apart: charge · Push: strike · Flip: shield"
+    }
     if (s.phase === "paused" && s.lostPlayer !== null) $("#paused-who").textContent = `Show your card, ${PLAYER_STYLE[s.lostPlayer].name}`
     if (s.phase === "match-over") {
       const w = PLAYERS.find((p) => s.players[p].roundsWon >= 2) ?? 0

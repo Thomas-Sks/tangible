@@ -1,17 +1,17 @@
-import { vec3, type PoseSnapshot, type Tangible, type TangibleEvent, type Vec3 } from "@tangible/core"
+import { quat, vec3, type PoseSnapshot, type Tangible, type TangibleEvent, type Vec3 } from "@tangible/core"
 import { CARD_OBJECT_ID, PLAYERS, playerOf, type Player } from "./cards.js"
 import type { CardView, Face, GameInput } from "./game.js"
 
 /** Core events the game acts on. Doubt about any other event is irrelevant to the game. */
-const GAME_EVENTS: ReadonlySet<string> = new Set(["appear", "near", "apart", "rotated", "faceChanged"])
+const GAME_EVENTS: ReadonlySet<string> = new Set(["appear", "near", "apart", "faceChanged"])
 
 export interface InputOptions {
   /** Minimum speed toward the other card to count as an attack, m/s. */
   readonly approachSpeed?: number
   /** Window used to measure approach speed, ms. */
   readonly windowMs?: number
-  /** A rotation counts as a spin (not part of a flip) when |axis.z| is at least this. */
-  readonly spinAxisMin?: number
+  /** Turn needed for one selection step, degrees. */
+  readonly spinStepDeg?: number
 }
 
 /** Turns generic core events and pose snapshots into game inputs. All game meaning is decided here, not in the core. */
@@ -19,34 +19,56 @@ export class InputInterpreter {
   private readonly history: Array<Array<{ t: number; p: Vec3 }>> = [[], []]
   private readonly approach: number
   private readonly windowMs: number
-  private readonly spinAxisMin: number
+  private readonly stepRad: number
+  /** Per card: heading where the last spin step happened, face it was measured on, last time seen. */
+  private readonly spin: Array<{ anchor: number | null; face: string | null; seenT: number }> = [
+    { anchor: null, face: null, seenT: Number.NEGATIVE_INFINITY }, { anchor: null, face: null, seenT: Number.NEGATIVE_INFINITY },
+  ]
   constructor(opts: InputOptions = {}) {
     this.approach = opts.approachSpeed ?? 0.05
     this.windowMs = opts.windowMs ?? 300
-    this.spinAxisMin = opts.spinAxisMin ?? 0.7
+    this.stepRad = ((opts.spinStepDeg ?? 35) * Math.PI) / 180
   }
 
   onSnapshot(s: PoseSnapshot): GameInput[] {
+    const out: GameInput[] = []
     const cards = PLAYERS.map((p) => {
       const o = s.objects.find((x) => x.id === CARD_OBJECT_ID[p])
       if (o?.visible && o.cameraPose) {
         const h = this.history[p]!
         h.push({ t: s.t, p: o.cameraPose.position })
         while (h.length > 2 && h[1]!.t <= s.t - this.windowMs * 2) h.shift()
+        out.push(...this.spinFrom(p, o.cameraPose.rotation, o.face, s.t))
       }
       return { visible: !!o?.visible, face: (o?.face as Face | null) ?? null } satisfies CardView
     }) as unknown as [CardView, CardView]
-    return [{ type: "frame", t: s.t, cards }]
+    out.push({ type: "frame", t: s.t, cards })
+    return out
+  }
+
+  /**
+   * Selection spins come from the card's heading in the image, read on every frame, rather than from the core's
+   * `rotated` event: a hand turning a card covers it and never holds it still, so `rotated` (which waits for
+   * stability) fires late or not at all. The heading of a flat card is not affected by the planar tilt ambiguity.
+   */
+  private spinFrom(p: Player, q: readonly [number, number, number, number], face: string | null, t: number): GameInput[] {
+    const st = this.spin[p]!
+    const normal = quat.rotate(q, [0, 0, 1])
+    // Only a card lying roughly face-on to the camera has a meaningful heading (not mid-flip).
+    if (Math.abs(normal[2]) < 0.6) { st.anchor = null; return [] }
+    const x = quat.rotate(q, [1, 0, 0])
+    const heading = Math.atan2(x[1], x[0])
+    if (st.anchor === null || st.face !== face || t - st.seenT > 1500) { st.anchor = heading; st.face = face; st.seenT = t; return [] }
+    st.seenT = t
+    const d = Math.atan2(Math.sin(heading - st.anchor), Math.cos(heading - st.anchor))
+    if (Math.abs(d) < this.stepRad) return []
+    st.anchor += Math.sign(d) * this.stepRad
+    // Image y points down, so a decreasing heading is a counter-clockwise turn on screen: "next".
+    return [{ type: "spin", t, player: p, dir: d < 0 ? 1 : -1 }]
   }
 
   onEvent(e: TangibleEvent): GameInput[] {
     switch (e.name) {
-      case "rotated": {
-        const p = playerOf(e.object)
-        if (p === null || Math.abs(e.axis[2]) < this.spinAxisMin) return []
-        // The card's +z points at the camera, so axis.z > 0 is a counter-clockwise turn as seen from above: "next".
-        return [{ type: "spin", t: e.t, player: p, dir: e.axis[2] > 0 ? 1 : -1 }]
-      }
       case "faceChanged": {
         const p = playerOf(e.object)
         return p === null ? [] : [{ type: "flip", t: e.t, player: p, face: e.to as Face }]
@@ -89,7 +111,7 @@ export class InputInterpreter {
 /** Wire a Tangible instance to the game: events first, then the snapshot of the same frame (core dispatch order). */
 export function connect(t: Tangible, interpreter: InputInterpreter, send: (i: GameInput) => void): () => void {
   const offs = [
-    ...(["rotated", "faceChanged", "near", "apart", "uncertain", "ambiguous"] as const).map((n) => t.on(n, (e) => interpreter.onEvent(e as TangibleEvent).forEach(send))),
+    ...(["faceChanged", "near", "apart", "uncertain", "ambiguous"] as const).map((n) => t.on(n, (e) => interpreter.onEvent(e as TangibleEvent).forEach(send))),
     t.poses.subscribe((s) => interpreter.onSnapshot(s).forEach(send)),
   ]
   return () => offs.forEach((off) => off())

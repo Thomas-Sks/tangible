@@ -51,6 +51,29 @@ describe("real-world flips (card hidden by the hand while turning)", () => {
   })
 })
 
+describe("real-world spins and pushes", () => {
+  it("a slow hand turn with the card covered half the time still steps the monster every 35°", async () => {
+    // 80° counter-clockwise over 2 s while the hand hides the card every other 100 ms.
+    const hidden: Array<[number, number]> = [[0, 1000]]
+    for (let t = 1000; t < 3000; t += 200) hidden.push([t, t + 100])
+    hidden.push([3000, 5000])
+    const r = await play(table("hand-turn", 5000, {
+      [P1]: card([{ t: 0, x: -0.15 }, { t: 1000, x: -0.15 }, { t: 3000, x: -0.15, spinDeg: 80 }], hidden),
+      [P2]: card([{ t: 0, x: 0.15 }]),
+    }), initialState({ phase: "select" }))
+    expect(r.effects.filter((e) => e.type === "select").map((e) => (e as { monster: number }).monster)).toEqual([1, 2])
+  })
+
+  it("pulling back 12 cm is enough to charge again and strike again", async () => {
+    const r = await play(table("short-pullback", 9000, {
+      [P1]: card([{ t: 0, x: -0.15 }, { t: 2200, x: -0.15 }, { t: 2600, x: 0.08 }, { t: 3500, x: 0.08 }, { t: 3900, x: 0.025 },
+        { t: 6500, x: 0.025 }, { t: 6900, x: 0.08 }]),
+      [P2]: card([{ t: 0, x: 0.15 }]),
+    }), fight([1, 2]))
+    expect(r.effects.filter((e) => e.type === "strike" && e.from === 0)).toHaveLength(2)
+  })
+})
+
 describe("fight", () => {
   const apart = (ms: number) => table("charge", ms, { [P1]: card([{ t: 0, x: -0.15 }]), [P2]: card([{ t: 0, x: 0.15 }]) })
 
