@@ -1,13 +1,117 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>card-game</title></head>
-<body>
-  <main>
-    <h1>card-game</h1>
-    <button id="start" type="button">Start</button>
-    <p id="out" role="status" aria-live="polite"></p>
-    <video id="video" playsinline muted hidden></video>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#120a22" />
+  <title>Monster Mash · paper cards, Halloween monsters</title>
+</head>
+<body data-phase="start">
+  <div class="stage-wrap">
+    <div id="stage" class="stage" aria-hidden="true">
+      <video id="video" playsinline muted></video>
+      <canvas id="gl"></canvas>
+      <div id="floaters" class="floaters"></div>
+    </div>
+  </div>
+
+  <main id="ui">
+    <section id="screen-start" data-screen class="screen center">
+      <h1 tabindex="-1" class="logo">Monster <span>Mash</span></h1>
+      <p class="sub">Two paper cards. Two Halloween monsters. One table.</p>
+      <div class="actions">
+        <button id="btn-start" class="big" type="button">Start</button>
+        <button id="btn-print" type="button">Print the cards</button>
+        <button id="btn-howto" type="button">How to play</button>
+      </div>
+      <p class="hint">Point the camera down at the table. Keyboard: Enter to start, H for help, M to mirror the view.</p>
+      <p id="start-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="screen-title" data-screen class="screen center" hidden>
+      <h1 tabindex="-1" class="logo small">Monster <span>Mash</span></h1>
+      <p class="sub">Place both cards face up in front of the camera</p>
+      <div class="title-cards">
+        <div id="title-card-1" class="title-card p1"><span class="icon" aria-hidden="true">🎃</span> Player 1 <span class="state">Card not seen</span></div>
+        <div id="title-card-2" class="title-card p2"><span class="icon" aria-hidden="true">🦇</span> Player 2 <span class="state">Card not seen</span></div>
+      </div>
+      <p class="hint">Hold both cards still for one second, or press Enter.</p>
+    </section>
+
+    <section id="screen-select" data-screen class="screen split" hidden>
+      <h2 tabindex="-1" class="visually-hidden">Choose your monster</h2>
+      <div id="select-1" class="select p1">
+        <div class="who"><span aria-hidden="true">🎃</span> Player 1</div>
+        <div class="name" aria-live="polite"></div><div class="tagline"></div>
+        <dl class="stats"><dt>Health</dt><dd class="stat stat-hp"></dd><dt>Power</dt><dd class="stat stat-power"></dd><dt>Charge</dt><dd class="stat stat-speed"></dd></dl>
+        <p class="passive"></p><div class="dots"></div><p class="lock"></p>
+        <p class="keys">Keys: A / D choose · S lock</p>
+      </div>
+      <div id="select-2" class="select p2">
+        <div class="who"><span aria-hidden="true">🦇</span> Player 2</div>
+        <div class="name" aria-live="polite"></div><div class="tagline"></div>
+        <dl class="stats"><dt>Health</dt><dd class="stat stat-hp"></dd><dt>Power</dt><dd class="stat stat-power"></dd><dt>Charge</dt><dd class="stat stat-speed"></dd></dl>
+        <p class="passive"></p><div class="dots"></div><p class="lock"></p>
+        <p class="keys">Keys: ← / → choose · ↓ lock</p>
+      </div>
+    </section>
+
+    <section id="screen-countdown" data-screen class="screen center" hidden>
+      <h2 tabindex="-1" id="countdown-round" class="round-label">Round 1</h2>
+      <div id="countdown-number" class="countdown" aria-live="assertive">3</div>
+      <p class="sub">Flip your card to the front!</p>
+    </section>
+
+    <section id="hud" data-screen class="hud" hidden>
+      <h2 tabindex="-1" class="visually-hidden">Fight</h2>
+      <div id="corner-1" class="corner p1">
+        <div class="who"><span aria-hidden="true">🎃</span> Player 1 <span class="rounds" aria-label="Rounds won"></span></div>
+        <div class="monster"></div>
+        <div class="hp" role="meter" aria-label="Player 1 health" aria-valuemin="0"><div class="hp-fill"></div><span class="hp-text"></span></div>
+        <div class="pips" role="img"></div>
+        <div class="shield" hidden>🛡 Shield up</div>
+      </div>
+      <div id="corner-2" class="corner p2">
+        <div class="who"><span aria-hidden="true">🦇</span> Player 2 <span class="rounds" aria-label="Rounds won"></span></div>
+        <div class="monster"></div>
+        <div class="hp" role="meter" aria-label="Player 2 health" aria-valuemin="0"><div class="hp-fill"></div><span class="hp-text"></span></div>
+        <div class="pips" role="img"></div>
+        <div class="shield" hidden>🛡 Shield up</div>
+      </div>
+      <p class="hud-help">Apart: charge · Push: strike · Flip: shield</p>
+    </section>
+
+    <section id="screen-paused" data-screen class="screen center dim" hidden>
+      <h2 tabindex="-1">Paused</h2>
+      <p id="paused-who" class="sub">Show your card</p>
+    </section>
+
+    <section id="screen-round" data-screen class="screen center" hidden>
+      <h2 tabindex="-1" class="round-label">K.O.!</h2>
+    </section>
+
+    <section id="screen-winner" data-screen class="screen center dim" hidden>
+      <h2 tabindex="-1" id="winner-name" class="logo small"></h2>
+      <p id="winner-monster" class="sub"></p>
+      <p id="winner-score" class="score"></p>
+      <p class="hint">Flip both cards (or Enter) for a rematch · Remove both cards (or Escape) to pick new monsters</p>
+    </section>
+
+    <section id="screen-howto" class="screen center dim howto" hidden aria-labelledby="howto-title">
+      <h2 tabindex="-1" id="howto-title">How to play</h2>
+      <ol class="steps">
+        <li><div class="demo demo-apart" aria-hidden="true"><span>🂠</span><span>🂠</span></div><strong>Keep apart</strong> to charge energy (up to 3).</li>
+        <li><div class="demo demo-push" aria-hidden="true"><span>🂠</span><span>🂠</span></div><strong>Push</strong> your card into the other one to strike. More energy, more damage.</li>
+        <li><div class="demo demo-flip" aria-hidden="true"><span>🂠</span></div><strong>Flip</strong> your card to raise a shield. You don't charge while shielded.</li>
+      </ol>
+      <p class="sub">To choose a monster: turn your card. To lock it: flip it.</p>
+      <button id="btn-howto-close" type="button">Got it</button>
+    </section>
   </main>
+
+  <div id="banner" class="banner" aria-hidden="true"></div>
+  <p id="caption" class="caption"></p>
+  <div id="announcer" class="visually-hidden" aria-live="polite"></div>
   <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

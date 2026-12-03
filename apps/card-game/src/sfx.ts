@@ -1,0 +1,64 @@
+/** Sound effects synthesised with Web Audio (no audio files). Every sound has a caption for deaf and hard-of-hearing players. */
+export type Sound = "blip" | "lock" | "pip" | "tick" | "go" | "strike" | "hit" | "shield" | "heal" | "hex" | "ko" | "win" | "weak"
+
+export const CAPTIONS: Record<Sound, string> = {
+  blip: "[selection click]", lock: "[lock-in chime]", pip: "[energy blip]", tick: "[countdown beep]", go: "[gong]",
+  strike: "[whoosh]", hit: "[thud]", shield: "[shield hum]", heal: "[healing sparkle]", hex: "[cackle]", ko: "[knock-out wail]", win: "[victory fanfare]", weak: "[fizzle]",
+}
+
+export class Sfx {
+  private ctx: AudioContext | null = null
+  private master: GainNode | null = null
+  muted = false
+
+  /** Must be called from a user gesture (browser autoplay rules). */
+  unlock(): void {
+    if (this.ctx) return
+    this.ctx = new AudioContext()
+    this.master = this.ctx.createGain()
+    this.master.gain.value = 0.5
+    this.master.connect(this.ctx.destination)
+  }
+
+  play(s: Sound): void {
+    const c = this.ctx, out = this.master
+    if (!c || !out || this.muted) return
+    const t = c.currentTime
+    const tone = (type: OscillatorType, f0: number, f1: number, dur: number, vol = 0.3, delay = 0) => {
+      const o = c.createOscillator(), g = c.createGain()
+      o.type = type
+      o.frequency.setValueAtTime(f0, t + delay)
+      o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + delay + dur)
+      g.gain.setValueAtTime(0.0001, t + delay)
+      g.gain.exponentialRampToValueAtTime(vol, t + delay + 0.01)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + delay + dur)
+      o.connect(g).connect(out)
+      o.start(t + delay); o.stop(t + delay + dur + 0.05)
+    }
+    const noise = (dur: number, f: number, vol = 0.3) => {
+      const b = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate)
+      const d = b.getChannelData(0)
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length)
+      const src = c.createBufferSource(), flt = c.createBiquadFilter(), g = c.createGain()
+      src.buffer = b; flt.type = "bandpass"; flt.frequency.setValueAtTime(f, t); flt.frequency.exponentialRampToValueAtTime(f * 3, t + dur)
+      g.gain.value = vol
+      src.connect(flt).connect(g).connect(out)
+      src.start(t)
+    }
+    switch (s) {
+      case "blip": tone("square", 660, 880, 0.08, 0.12); break
+      case "lock": tone("triangle", 523, 523, 0.12, 0.25); tone("triangle", 784, 784, 0.25, 0.25, 0.1); break
+      case "pip": tone("sine", 1200, 1500, 0.05, 0.06); break
+      case "tick": tone("square", 440, 440, 0.1, 0.15); break
+      case "go": tone("sawtooth", 220, 110, 0.8, 0.25); tone("sine", 330, 165, 0.8, 0.2); break
+      case "strike": noise(0.25, 600, 0.35); break
+      case "hit": tone("sine", 180, 45, 0.3, 0.6); noise(0.12, 300, 0.25); break
+      case "shield": tone("sine", 300, 600, 0.35, 0.2); tone("sine", 450, 900, 0.35, 0.12); break
+      case "heal": [0, 0.07, 0.14].forEach((d, i) => tone("sine", 880 + i * 220, 1320 + i * 220, 0.2, 0.12, d)); break
+      case "hex": tone("sawtooth", 900, 300, 0.4, 0.15); tone("sawtooth", 950, 320, 0.4, 0.1, 0.05); break
+      case "ko": tone("sawtooth", 600, 60, 1.1, 0.3); break
+      case "win": [523, 659, 784, 1047].forEach((f, i) => tone("triangle", f, f, 0.3, 0.25, i * 0.13)); break
+      case "weak": tone("square", 300, 120, 0.25, 0.12); break
+    }
+  }
+}

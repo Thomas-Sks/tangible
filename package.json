@@ -19,7 +19,7 @@
     "power:check": "node scripts/sync-power.mjs --check",
     "validate:registry": "tsx scripts/validate-registries.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
-    "e2e": "pnpm --filter @tangible/devtools e2e",
+    "e2e": "pnpm --filter @tangible/devtools e2e && pnpm --filter @tangible-app/card-game e2e",
     "mcp": "tsx packages/mcp/src/server.ts"
   },
   "devDependencies": {

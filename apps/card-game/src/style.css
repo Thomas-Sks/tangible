@@ -1,0 +1,113 @@
+:root {
+  --night: #120a22; --night-2: #1d1036; --pumpkin: #ff8a2a; --ghost: #b48cff; --bone: #f4ecdf; --muted: #c8bcd8;
+  --slime: #8dff6b; --blood: #ff5a6e; --focus: #ffe066;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: radial-gradient(ellipse at 50% 20%, #2a1550 0%, var(--night) 60%) fixed; color: var(--bone); font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+h1:focus, h2:focus { outline: none; }
+
+.stage-wrap { position: fixed; inset: 0; display: grid; place-items: center; }
+.stage { position: relative; aspect-ratio: var(--aspect, 16 / 9); width: min(100vw, calc(100vh * var(--aspect-n, 1.7778))); }
+.stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage video { object-fit: cover; filter: saturate(0.75) brightness(0.8) contrast(1.05) hue-rotate(-8deg); }
+.stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(18, 10, 34, 0.85) 100%); }
+.stage.mirrored { transform: scaleX(-1); }
+.floaters { position: absolute; inset: 0; pointer-events: none; }
+.stage.mirrored .floaters > * { transform: scaleX(-1); }
+.floater { position: absolute; font: 700 1.6rem/1 "Creepster", system-ui, sans-serif; letter-spacing: 0.04em; text-shadow: 0 2px 0 #000, 0 0 12px currentColor; animation: float-up 1.1s ease-out forwards; translate: -50% -100%; }
+.floater.dmg { color: var(--blood); } .floater.heal { color: var(--slime); } .floater.zero { color: var(--muted); }
+@keyframes float-up { from { opacity: 1; margin-top: 0; } to { opacity: 0; margin-top: -60px; } }
+
+#ui { position: fixed; inset: 0; pointer-events: none; }
+.screen { position: absolute; inset: 0; padding: 4vh 4vw; pointer-events: auto; }
+.screen.center { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.6rem; }
+.screen.dim { background: rgba(18, 10, 34, 0.72); backdrop-filter: blur(3px); }
+#screen-start { background: rgba(18, 10, 34, 0.8); }
+.logo { font: 400 clamp(3rem, 11vw, 8rem)/0.95 "Creepster", system-ui, sans-serif; margin: 0; color: var(--pumpkin); letter-spacing: 0.03em; text-shadow: 0 0 24px rgba(255, 138, 42, 0.55), 0 6px 0 #000; }
+.logo span { color: var(--ghost); text-shadow: 0 0 24px rgba(180, 140, 255, 0.6), 0 6px 0 #000; }
+.logo.small { font-size: clamp(2.2rem, 7vw, 4.5rem); }
+.sub { font-size: 1.25rem; color: var(--bone); margin: 0.2rem 0; text-shadow: 0 2px 6px #000; }
+.hint { color: var(--muted); font-size: 0.95rem; text-shadow: 0 1px 4px #000; max-width: 46rem; }
+.error { color: var(--blood); min-height: 1.4em; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.8rem; justify-content: center; margin: 1rem 0; }
+button { font: 600 1.05rem/1 system-ui, sans-serif; color: var(--bone); background: var(--night-2); border: 2px solid var(--ghost); border-radius: 999px; padding: 0.85rem 1.4rem; min-height: 48px; cursor: pointer; }
+button:hover { background: #2b1750; }
+button.big { font: 400 1.9rem/1 "Creepster", system-ui, sans-serif; letter-spacing: 0.06em; background: var(--pumpkin); color: #1a0a00; border-color: #ffd0a0; padding: 0.9rem 2.6rem; box-shadow: 0 0 28px rgba(255, 138, 42, 0.6); }
+
+.title-cards { display: flex; gap: 1.2rem; flex-wrap: wrap; justify-content: center; margin: 1rem 0; }
+.title-card { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; width: 12rem; padding: 1rem; border-radius: 14px; background: rgba(29, 16, 54, 0.85); border: 3px dashed currentColor; font-weight: 700; }
+.title-card .icon { font-size: 2.4rem; }
+.title-card .state { font-weight: 400; color: var(--muted); }
+.title-card.ok { border-style: solid; box-shadow: 0 0 24px currentColor; }
+.title-card.ok .state { color: var(--slime); }
+.p1 { color: var(--pumpkin); } .p2 { color: var(--ghost); }
+
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 2vw; align-items: end; pointer-events: none; padding-bottom: 2vh; }
+.select { pointer-events: auto; align-self: end; max-width: 23rem; font-size: 0.92rem; background: rgba(18, 10, 34, 0.86); border-radius: 16px; padding: 0.8rem 1.1rem; color: var(--bone); border-top: 4px solid currentColor; }
+.select.p2 { justify-self: end; }
+.select .stats { margin: 0.4rem 0; }
+.select p { margin: 0.35rem 0; }
+.select.p1 { border-color: var(--pumpkin); } .select.p2 { border-color: var(--ghost); }
+.select .who { font-weight: 700; } .select.p1 .who { color: var(--pumpkin); } .select.p2 .who { color: var(--ghost); }
+.select .name { font: 400 2.1rem/1 "Creepster", system-ui, sans-serif; letter-spacing: 0.04em; margin: 0.3rem 0; }
+.select .tagline { color: var(--muted); }
+.stats { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.8rem; margin: 0.6rem 0; align-items: center; }
+.stats dt { color: var(--muted); font-size: 0.9rem; } .stats dd { margin: 0; }
+.stat { height: 10px; border-radius: 5px; background: #2d2147; position: relative; overflow: hidden; }
+.stat::after { content: ""; position: absolute; inset: 0; width: calc(var(--v, 0) * 100%); background: linear-gradient(90deg, var(--pumpkin), #ffd23f); border-radius: 5px; }
+.select.p2 .stat::after { background: linear-gradient(90deg, #7b4dff, var(--ghost)); }
+.passive { font-style: italic; }
+.dots { display: flex; gap: 0.4rem; } .dots span { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; } .dots span.on { background: currentColor; }
+.select.p1 .dots { color: var(--pumpkin); } .select.p2 .dots { color: var(--ghost); }
+.lock { font-weight: 700; } .select.locked .lock { color: var(--slime); }
+.select.locked { box-shadow: 0 0 0 3px var(--slime) inset, 0 0 30px rgba(141, 255, 107, 0.35); }
+.keys { font-size: 0.8rem; color: var(--muted); margin: 0.2rem 0 0; }
+
+.countdown { font: 400 clamp(6rem, 22vw, 14rem)/1 "Creepster", system-ui, sans-serif; color: var(--bone); text-shadow: 0 0 40px var(--pumpkin), 0 8px 0 #000; animation: pulse 1s infinite; }
+.round-label { font: 400 2.4rem/1 "Creepster", system-ui, sans-serif; letter-spacing: 0.05em; color: var(--ghost); margin: 0; text-shadow: 0 4px 0 #000; }
+@keyframes pulse { 0% { transform: scale(1.25); opacity: 0.3; } 30% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.95); opacity: 0.9; } }
+.score { font: 400 3rem/1 "Creepster", system-ui, sans-serif; }
+
+.hud { position: absolute; inset: 0; pointer-events: none; }
+.corner { position: absolute; top: 2vh; width: min(30rem, 42vw); padding: 0.7rem 0.9rem; border-radius: 14px; background: rgba(18, 10, 34, 0.82); border: 2px solid currentColor; }
+.corner.p1 { left: 2vw; } .corner.p2 { right: 2vw; text-align: right; }
+.corner .who { font-weight: 700; display: flex; justify-content: space-between; gap: 0.5rem; }
+.corner.p2 .who { flex-direction: row-reverse; }
+.corner .monster { font: 400 1.7rem/1.1 "Creepster", system-ui, sans-serif; color: var(--bone); letter-spacing: 0.04em; }
+.hp { position: relative; height: 22px; border-radius: 11px; background: #3a1020; overflow: hidden; margin: 0.35rem 0; border: 2px solid #000; }
+.hp-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #ff3b55, #ff9a4a); transition: width 0.35s ease-out; }
+.corner.p2 .hp-fill { inset: 0 0 0 auto; }
+.hp-text { position: relative; z-index: 1; display: block; text-align: center; font-size: 0.85rem; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000; line-height: 18px; }
+.pips { display: flex; gap: 0.4rem; } .corner.p2 .pips { justify-content: flex-end; }
+.pips span { width: 22px; height: 22px; border-radius: 50%; border: 2px solid currentColor; background: #1b1030; }
+.pips span.on { background: radial-gradient(circle at 35% 35%, #fff6b0, currentColor 60%); box-shadow: 0 0 12px currentColor; }
+.shield { margin-top: 0.3rem; color: #9be7ff; font-weight: 700; }
+.rounds { letter-spacing: 0.15em; }
+.hud-help { position: absolute; bottom: 2vh; left: 50%; translate: -50% 0; margin: 0; padding: 0.4rem 1rem; border-radius: 999px; background: rgba(18, 10, 34, 0.75); color: var(--muted); font-size: 0.95rem; }
+
+.banner { position: fixed; top: 42%; left: 50%; translate: -50% -50%; font: 400 clamp(3rem, 10vw, 7rem)/1 "Creepster", system-ui, sans-serif; letter-spacing: 0.05em; pointer-events: none; opacity: 0; text-shadow: 0 6px 0 #000, 0 0 30px currentColor; }
+.banner.show { animation: banner 1.1s ease-out forwards; }
+.banner-strike { color: var(--pumpkin); } .banner-shield { color: #9be7ff; } .banner-ko { color: var(--blood); } .banner-info { color: var(--bone); }
+@keyframes banner { 0% { opacity: 0; transform: scale(1.6) rotate(-4deg); } 15% { opacity: 1; transform: scale(1) rotate(-2deg); } 75% { opacity: 1; } 100% { opacity: 0; transform: scale(0.95); } }
+.caption { position: fixed; bottom: 7vh; left: 50%; translate: -50% 0; margin: 0; min-height: 1.4em; color: var(--bone); font-size: 1rem; text-shadow: 0 1px 4px #000; pointer-events: none; }
+
+.howto .steps { list-style: none; padding: 0; display: flex; gap: 1.5rem; flex-wrap: wrap; justify-content: center; max-width: 60rem; }
+.howto .steps li { width: 15rem; background: rgba(29, 16, 54, 0.9); border: 2px solid var(--ghost); border-radius: 14px; padding: 1rem; }
+.demo { height: 4.5rem; display: flex; justify-content: center; align-items: center; gap: 2rem; font-size: 3rem; }
+.demo span:first-child { color: var(--pumpkin); } .demo span:last-child { color: var(--ghost); }
+.demo-push span:first-child { animation: push 1.6s ease-in-out infinite; }
+.demo-apart span:first-child { animation: apart 1.6s ease-in-out infinite; }
+.demo-flip span { animation: flip 1.6s ease-in-out infinite; color: var(--pumpkin); }
+@keyframes push { 0%, 40% { transform: translateX(0); } 60% { transform: translateX(2.4rem); } 100% { transform: translateX(0); } }
+@keyframes apart { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-1.2rem); } }
+@keyframes flip { 0%, 30% { transform: rotateY(0); } 60%, 100% { transform: rotateY(180deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
+  .banner.show { opacity: 1; }
+}
+@media (max-width: 720px) { .split { grid-template-columns: 1fr; } .corner { width: 46vw; } .select .name { font-size: 1.9rem; } }
