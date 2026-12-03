@@ -74,15 +74,25 @@ async function startCamera() {
   btn.start.disabled = true
   try {
     camera = browserCamera({
+      onStatus: (st, detail) => {
+        ;((window as unknown as { __tangible: { statuses?: string[] } }).__tangible.statuses ??= []).push(st)
+        if (st !== "running") say(`Camera ${st}${detail ? `: ${detail}` : ""}`)
+      },
       video, facingMode: facing, dictionary: registry.dictionary, hfovDeg: Number($<HTMLInputElement>("fov").value) || 65,
       onStats: (s) => { $("stat-fps").textContent = `${s.fps.toFixed(0)} fps · ${s.detectMs.toFixed(1)} ms` },
     })
     video.parentElement!.classList.toggle("mirrored", camera.mirrored)
     const tap: DetectionInput = {
-      subscribe: (cb) => camera!.subscribe((f) => { lastFrame = f; cb(f) }),
+      subscribe: (cb) => camera!.subscribe((f) => {
+        lastFrame = f
+        const g = window as unknown as { __tangible: { frames?: number } }
+        g.__tangible.frames = (g.__tangible.frames ?? 0) + 1
+        cb(f)
+      }),
       start: () => camera!.start(),
       stop: () => camera!.stop(),
     }
+    ;(window as unknown as { __tangible: Record<string, unknown> }).__tangible.camera = camera
     tangible = await createTangible({ registry, camera: preset($<HTMLSelectElement>("preset").value as PresetName), source: wrapForRecording(tap), clock: systemClock(), autoStart: false })
     wire(tangible, registry, camera.mirrored)
     await tangible.start()

@@ -4,7 +4,7 @@ import "./style.css"
 import { createTangible, type Intrinsics, type Pose } from "@tangible/core"
 import type { Fixture } from "@tangible/core/testing"
 import { debugPanel, sessionRecorder } from "@tangible/devtools/debug-hud"
-import { browserCamera, systemClock } from "@tangible/source-browser"
+import { browserCamera, registerOffline, systemClock } from "@tangible/source-browser"
 import { CARD_OBJECT_ID, PLAYERS, cameraConfig, cardDataSchema, cardRegistry, coreThresholds, type Player } from "./cards.js"
 import { MONSTERS } from "./monsters.js"
 import { initialState, step, type Effect, type GameInput, type GameState } from "./game.js"
@@ -34,6 +34,7 @@ let stats = { fps: 0, detectMs: 0 }
 ;(window as unknown as { __game: () => GameState }).__game = () => state
 
 hud.showScreen("screen-start")
+if (import.meta.env.PROD) void registerOffline()
 $("btn-start").focus()
 
 function send(input: GameInput): void {

@@ -2,3 +2,5 @@ export { browserCamera, type BrowserCamera, type BrowserCameraOptions } from "./
 export { createMarkerDetector, type MarkerDetector, type DetectorOptions, type RgbaImage } from "./detector.js"
 export type { CV } from "./opencv.js"
 export { systemClock } from "./clock.js"
+export { registerOffline } from "./offline.js"
+export type { CameraStatus } from "./camera.js"

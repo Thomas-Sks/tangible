@@ -69,6 +69,14 @@ Live: https://djgptdc7lb9td.cloudfront.net. Add `?calm=1` to the URL for players
 
 ## Known limits
 
-- OpenCV.js is the full 13 MB npm build, loaded in the worker only. A minimal custom build is not done yet.
+- **Test data is synthetic.** Fixtures are generated from scenes with the core's own projection maths. Two checks
+  break that circle: OpenCV `solvePnPGeneric` golden poses for IPPE, and the real OpenCV.js detector on rendered
+  marker images. No session recorded with a real camera is in the suite yet (`R` in the game records one).
+- **Ghost history.** The five original ghost cases were written in the same commit as two core changes and their
+  scenes were adjusted then (extra reference markers, positions). Since that commit they have not been edited except
+  for one documented `realismAllows` entry. The cleanest evidence of genericity is `ghost-volume-knob`, written blind
+  by an independent agent from the public docs only, which passed without any change.
+- **Phones.** Detection runs on a 640-pixel-wide image in a Web Worker; timing on a mid-range phone and Safari iOS
+  has not been measured. Background/foreground handling follows the Page Visibility API and is untested on iOS.
+- OpenCV.js is the full 13 MB npm build (cached offline by the service worker). A minimal build is not done.
 - Calibration uses a field-of-view estimate (confidence is capped). ChArUco calibration is not implemented.
-- Tested on synthetic scenes and in desktop Chrome with a fake camera. Phones, Safari iOS and real recordings are not tested yet.

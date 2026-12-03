@@ -32,3 +32,43 @@ test("a registry passed in the URL cannot inject HTML into the event log", async
   await expect(page.locator("#log img")).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined()
 })
+
+type Cam = { start(): Promise<void>; stop(): void; status(): string; crashDetectorForTest(): void; video: HTMLVideoElement }
+const liveTracks = (page: import("@playwright/test").Page) => page.evaluate(() => {
+  const v = (window as unknown as { __tangible: { camera: Cam } }).__tangible.camera.video
+  return ((v.srcObject as MediaStream | null)?.getTracks() ?? []).filter((t) => t.readyState === "live").length
+})
+
+test("camera adapter: stop() during start leaves the camera off; start() twice opens one stream", async ({ page }) => {
+  await page.goto("/?autostart=1&preset=overhead")
+  await expect(page.locator("#status")).toContainText("Camera running", { timeout: 60_000 })
+  const r = await page.evaluate(async () => {
+    const cam = (window as unknown as { __tangible: { camera: Cam } }).__tangible.camera
+    cam.stop()
+    const a = cam.start(), b = cam.start()
+    const same = a === b
+    await a
+    const tracksAfterDouble = ((cam.video.srcObject as MediaStream).getTracks()).length
+    cam.stop()
+    const p = cam.start()
+    cam.stop() // during start
+    await p.catch(() => {})
+    await new Promise((res) => setTimeout(res, 500))
+    return { same, tracksAfterDouble, status: cam.status() }
+  })
+  expect(r.same).toBe(true)
+  expect(r.tracksAfterDouble).toBe(1)
+  expect(r.status).toBe("stopped")
+  expect(await liveTracks(page)).toBe(0)
+})
+
+test("camera adapter: a crashed detector is restarted and detection resumes", async ({ page }) => {
+  type G = { __tangible: { camera: Cam; frames?: number; statuses?: string[] } }
+  await page.goto("/?autostart=1&preset=overhead")
+  await expect(page.locator("#status")).toContainText("Camera running", { timeout: 60_000 })
+  await page.evaluate(() => (window as unknown as G).__tangible.camera.crashDetectorForTest())
+  await expect.poll(() => page.evaluate(() => (window as unknown as G).__tangible.statuses ?? []), { timeout: 15_000 }).toContain("recovering")
+  await expect.poll(() => page.evaluate(() => (window as unknown as G).__tangible.camera.status()), { timeout: 60_000 }).toBe("running")
+  const after = await page.evaluate(() => (window as unknown as G).__tangible.frames ?? 0)
+  await expect.poll(() => page.evaluate(() => (window as unknown as G).__tangible.frames ?? 0), { timeout: 15_000 }).toBeGreaterThan(after + 10)
+})
