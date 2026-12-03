@@ -116,7 +116,14 @@ export function step(s0: GameState, input: GameInput): { state: GameState; effec
     const prevT = s0.t
     PLAYERS.forEach((p) => {
       const c = input.cards[p]
-      s = setPlayer(s, p, { visible: c.visible, ...(c.visible ? { lastSeenT: input.t, face: c.face ?? s.players[p].face } : {}) })
+      const before = s.players[p].face
+      s = setPlayer(s, p, { visible: c.visible, ...(c.visible ? { lastSeenT: input.t } : {}) })
+      // A real flip often hides the card for longer than the core's disappear delay, so the core restarts
+      // tracking on the other face without a faceChanged event. A face change between frames is a flip too.
+      if (c.visible && c.face && c.face !== before) {
+        if (before === null) s = setPlayer(s, p, { face: c.face })
+        else flip(p, c.face)
+      }
     })
     const both = s.players.every((pl) => pl.visible)
     const bothFront = s.players.every((pl) => pl.visible && pl.face === "front")
@@ -190,20 +197,7 @@ export function step(s0: GameState, input: GameInput): { state: GameState; effec
   }
 
   if (input.type === "flip") {
-    const p = input.player
-    s = setPlayer(s, p, { face: input.face })
-    if (s.phase === "select") lock(p, input.face === "back")
-    else if (s.phase === "fight") {
-      fx.push({ type: "shield", player: p, up: input.face === "back" })
-      const pl = s.players[p], m = MONSTERS[pl.monster]!
-      if (input.face === "back" && m.passive === "shield-heal" && s.t - pl.lastHealT >= SHIELD_HEAL_COOLDOWN_MS && pl.hp < m.hp) {
-        s = setPlayer(s, p, { hp: pl.hp + 1, lastHealT: s.t })
-        fx.push({ type: "heal", player: p, amount: 1 })
-      }
-    } else if (s.phase === "match-over") {
-      s = setPlayer(s, p, { flippedSince: true })
-      if (s.players.every((pl) => pl.flippedSince)) rematch()
-    }
+    flip(input.player, input.face)
     return { state: s, effects: fx }
   }
 
@@ -245,6 +239,23 @@ export function step(s0: GameState, input: GameInput): { state: GameState; effec
     go("round-over")
   }
   return { state: s, effects: fx }
+
+  function flip(p: Player, face: Face) {
+    if (s.players[p].face === face) return
+    s = setPlayer(s, p, { face })
+    if (s.phase === "select") lock(p, face === "back")
+    else if (s.phase === "fight") {
+      fx.push({ type: "shield", player: p, up: face === "back" })
+      const pl = s.players[p], m = MONSTERS[pl.monster]!
+      if (face === "back" && m.passive === "shield-heal" && s.t - pl.lastHealT >= SHIELD_HEAL_COOLDOWN_MS && pl.hp < m.hp) {
+        s = setPlayer(s, p, { hp: pl.hp + 1, lastHealT: s.t })
+        fx.push({ type: "heal", player: p, amount: 1 })
+      }
+    } else if (s.phase === "match-over") {
+      s = setPlayer(s, p, { flippedSince: true })
+      if (s.players.every((pl) => pl.flippedSince)) rematch()
+    }
+  }
 
   function spin(p: Player, dir: 1 | -1) {
     if (s.players[p].locked) return

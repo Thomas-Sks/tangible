@@ -33,6 +33,24 @@ describe("flow", () => {
   })
 })
 
+describe("real-world flips (card hidden by the hand while turning)", () => {
+  it("a flip during which the card is out of sight for 0.8 s still locks the choice", async () => {
+    const r = await play(table("slow-flip", 5000, {
+      [P1]: card([{ t: 0, x: -0.15 }, { t: 2000, x: -0.15 }, { t: 2800, x: -0.15, flip: "back" }], [[0, 2000], [2800, 5000]]),
+      [P2]: card([{ t: 0, x: 0.15 }]),
+    }), initialState({ phase: "select" }))
+    expect(r.effects.some((e) => e.type === "lock" && e.player === 0 && e.locked)).toBe(true)
+  })
+  it("flipping back after a hidden flip unlocks", async () => {
+    const r = await play(table("slow-unflip", 8000, {
+      [P1]: card([{ t: 0, x: -0.15 }, { t: 2000, x: -0.15 }, { t: 2800, x: -0.15, flip: "back" }, { t: 5000, x: -0.15, flip: "back" }, { t: 5800, x: -0.15 }], [[0, 2000], [2800, 5000], [5800, 8000]]),
+      [P2]: card([{ t: 0, x: 0.15 }]),
+    }), initialState({ phase: "select" }))
+    const locks = r.effects.filter((e) => e.type === "lock" && e.player === 0).map((e) => (e as { locked: boolean }).locked)
+    expect(locks).toEqual([true, false])
+  })
+})
+
 describe("fight", () => {
   const apart = (ms: number) => table("charge", ms, { [P1]: card([{ t: 0, x: -0.15 }]), [P2]: card([{ t: 0, x: 0.15 }]) })
 
