@@ -1,4 +1,4 @@
-# Jeu de cartes AR: Design
+# AR Card Game: Design
 
 The app is a composition root: arena + deck registry + `overhead` camera + `browserCamera` + `@tangible/three` + game handlers. No core change.
 
@@ -11,7 +11,7 @@ camera (fixed, overhead) -> browserCamera() -> createTangible({ registry: arena 
 ```
 The game logic is a pure reducer `(state, event, t) -> state, effects[]`, replay-testable with no browser. Rendering only reads state and poses.
 
-## 2. Modules (`apps/app-jeu/src`)
+## 2. Modules (`apps/card-game/src`)
 | Module | Role |
 |---|---|
 | `deck.ts` | Arena and 12-card registry builder, card `data` schema |

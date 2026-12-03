@@ -1,9 +1,9 @@
-# Jeu de cartes AR: Tasks
+# AR Card Game: Tasks
 
 Blocked on review of requirements.md (open decisions). Test-first.
 
-- [ ] 0. Spike: print an arena and 4 cards; record spin, flip, lift and near with devtools; save under `apps/app-jeu/fixtures/`
-- [ ] 1. Scaffold with `scaffold_app { name: "app-jeu", preset: "overhead" }`; deck and arena registry; printable PDF (arena + cards)
+- [ ] 0. Spike: print an arena and 4 cards; record spin, flip, lift and near with devtools; save under `apps/card-game/fixtures/`
+- [ ] 1. Scaffold with `scaffold_app { name: "card-game", preset: "overhead" }`; deck and arena registry; printable PDF (arena + cards)
 - [ ] 2. Replay scenes for each item of requirements.md "Replay tests" (red)
 - [ ] 3. `game/interpret.ts` and `game/reducer.ts` until they pass; doubt property test
 - [ ] 4. Content: 6 creatures, 3 attacks each, 6 spells, element triangle, balance pass

@@ -1,4 +1,4 @@
-# Voix des objets: Requirements
+# Talking Objects: Requirements
 
 Status: draft for review. No code yet.
 Jury criteria served: Potential Impact (real problem, real users), Design (audio-first, complete flow), Innovation (printed markers + glasses camera + voice).
@@ -10,6 +10,7 @@ A blind or low-vision person tells identical containers apart (blister packs, sp
 - Primary: blind or low-vision adult at home, alone. Uses a screen reader (VoiceOver or TalkBack) on a phone.
 - Secondary: a relative who helps with the one-time labelling.
 - Camera: Meta AI glasses (head-mounted, moving), through a minimal native bridge. Plan B: phone on a head or chest strap. Same app code.
+- Hardware status: we have no Meta glasses. The glasses bridge is implemented from the official Device Access Toolkit documentation and tested with Meta's MockDevice kit only. It has not been tested on real glasses. The demo uses Plan B (phone on a strap).
 - No screen needed during use. The phone stays in a pocket.
 
 ## Camera configuration
@@ -25,17 +26,17 @@ Preset `egocentric`: mobile camera, no reference. Absolute events are off by des
 ### Use
 - V1. WHEN `focus` fires for a labelled slot with confidence >= `announceMin` (default 0.6), THE APP SHALL speak its label, then its note if any.
 - V2. WHEN the same slot gets `focus` again within `repeatMs` (default 4 s) without having been out of focus for at least 1 s, THE APP SHALL NOT repeat the announcement.
-- V3. WHEN `uncertain` fires, or `focus` fires with confidence below `announceMin`, THE APP SHALL say "Non reconnu, rapproche la boîte" at most once every 3 s, and SHALL NOT say any label.
-- V4. WHEN `ambiguous` fires with `about: "focus"`, THE APP SHALL name all focused labelled slots ("Deux boîtes : A et B. Montre-n'en qu'une.") and SHALL NOT announce one of them alone.
-- V5. WHEN `focus` fires for a slot whose label is null, THE APP SHALL say "Boîte sans étiquette" and offer to label it.
+- V3. WHEN `uncertain` fires, or `focus` fires with confidence below `announceMin`, THE APP SHALL say "Not recognised, bring the box closer" at most once every 3 s, and SHALL NOT say any label.
+- V4. WHEN `ambiguous` fires with `about: "focus"`, THE APP SHALL name all focused labelled slots ("Two boxes: A and B. Show only one.") and SHALL NOT announce one of them alone.
+- V5. WHEN `focus` fires for a slot whose label is null, THE APP SHALL say "Unlabelled box" and offer to label it.
 - V6. WHEN no slot has been seen for `idleMs` (default 20 s) while the session is active, THE APP SHALL play a soft earcon so the user knows the app is still listening.
 - V7. THE APP SHALL never generate dosage, frequency or medical advice. The only spoken content is the label and the free note typed by the user.
-- V8. WHEN the camera source stops or fails, THE APP SHALL say so ("Caméra perdue") and retry. It SHALL NOT stay silent.
+- V8. WHEN the camera source stops or fails, THE APP SHALL say so ("Camera lost") and retry. It SHALL NOT stay silent.
 
 ### Labelling
 - L1. WHEN the user starts labelling, THE APP SHALL ask the user to show the pack, and SHALL wait for `focus` on a slot (confidence >= `announceMin`).
 - L2. WHEN a slot is in focus during labelling, THE APP SHALL ask for the name. Input is typed text. Dictation through the phone keyboard works because it is a text field.
-- L3. WHEN a name is entered, THE APP SHALL read back "Doliprane 1000, note : matin et soir. Confirmer ?" and SHALL save only after an explicit confirmation.
+- L3. WHEN a name is entered, THE APP SHALL read back "Paracetamol 1000, note: morning and evening. Confirm?" and SHALL save only after an explicit confirmation.
 - L4. WHEN the slot already has a label, THE APP SHALL read it and ask before overwriting.
 - L5. THE APP SHALL let the user delete a label and export or import all labels as a file.
 
@@ -50,7 +51,7 @@ Preset `egocentric`: mobile camera, no reference. Absolute events are off by des
 - A4. Speech rate and voice are adjustable. App speech pauses when the screen reader is speaking a user action (no overlap).
 
 ## Outputs
-Speech (Web Speech `speechSynthesis`, `fr-FR`), earcons (Web Audio). Both stay inside the app. They move to the kit only if a second app needs them (rule 2 of the anti-overfitting rules).
+Speech (Web Speech `speechSynthesis`, `en-US` by default, any installed voice), earcons (Web Audio). Both stay inside the app. They move to the kit only if a second app needs them (rule 2 of the anti-overfitting rules).
 
 ## Anti-overfitting check
 - Core events used: `focus`, `unfocus`, `uncertain`, `ambiguous`, `faceChanged` (logging only). All already exist.
@@ -63,10 +64,10 @@ Speech (Web Speech `speechSynthesis`, `fr-FR`), earcons (Web Audio). Both stay i
 - Show slot 3 too far away or at a grazing angle: "Non reconnu" only, no label.
 - Turn the pack over (front to back marker): no new announcement (same slot).
 - Look around the room without a pack: no announcement, idle earcon after 20 s.
-- Unlabelled slot: "Boîte sans étiquette".
+- Unlabelled slot: "Unlabelled box".
 
 ## Open questions
-- [DÉCISION OUVERTE] Bridge platform: Android first (Kotlin, DAT on Maven Central, OpenCV Android) or iOS first (Swift). It depends on the phone you will demo with.
-- [DÉCISION OUVERTE] Where detection runs with the glasses: in the native bridge (OpenCV `ArucoDetector`, sends only corners to the WebView) or in the WebView (frames sent over the JS bridge). Recommendation: native, see design.md.
-- [NON VÉRIFIÉ] Stream field of view of each glasses model. The SDK gives no intrinsics, so the glasses need a one-time calibration.
-- [NON VÉRIFIÉ] Developer-preview limits: publishing is not available during the preview, but testing on your own glasses and with test users is.
+- [OPEN DECISION] Bridge platform: Android first (Kotlin, DAT on Maven Central, OpenCV Android) or iOS first (Swift). It depends on the phone you will demo with.
+- [OPEN DECISION] Where detection runs with the glasses: in the native bridge (OpenCV `ArucoDetector`, sends only corners to the WebView) or in the WebView (frames sent over the JS bridge). Recommendation: native, see design.md.
+- [UNVERIFIED] Stream field of view of each glasses model. The SDK gives no intrinsics, so each model needs a one-time calibration (not possible without hardware: the bridge falls back to a field-of-view estimate).
+- [UNVERIFIED] Developer-preview limits: publishing is not available during the preview, but testing on your own glasses and with test users is.

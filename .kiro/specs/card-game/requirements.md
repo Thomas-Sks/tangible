@@ -1,7 +1,7 @@
-# Jeu de cartes AR: Requirements
+# AR Card Game: Requirements
 
-Status: draft for review. No code yet.
-Jury criteria served: Design (a complete, polished game), Innovation (paper cards and 3D creatures with no app install), versatility (the opposite of app-voix: fixed camera, a reference, a screen and 3D).
+Status: superseded. The game concept is being redesigned with the team (simpler rules); see the next revision.
+Jury criteria served: Design (a complete, polished game), Innovation (paper cards and 3D creatures with no app install), versatility (the opposite of Talking Objects: fixed camera, a reference, a screen and 3D).
 
 ## Goal
 Two players face each other across a table with printed cards. Each card summons a 3D creature on a shared screen. Players fight by moving, turning and flipping the paper cards. No controller is needed.
@@ -25,7 +25,7 @@ Two players face each other across a table with printed cards. Each card summons
 - G6. WHEN a card stays off the mat (`liftedFrom` with no `placedOn` within `recallMs`, default 1.5 s) or `disappear`s, THE APP SHALL recall its creature (it leaves the board and heals).
 - G7. A flip (lift, turn over, put down within `recallMs`) SHALL NOT recall the creature. The `rotated` and `tilted` events of a flip (|axis.z| < 0.7) SHALL NOT change the attack.
 - G8. WHEN `uncertain` or `ambiguous` concerns a card, THE APP SHALL freeze that creature (no action), show a "?" above it, and SHALL NOT apply any game action until confident events resume.
-- G9. WHEN the arena reference is not visible, THE APP SHALL pause the game and show "Montrez l'arène à la caméra". Absolute events need the reference.
+- G9. WHEN the arena reference is not visible, THE APP SHALL pause the game and show "Show the arena to the camera". Absolute events need the reference.
 - G10. A round ends when one player has no creature left. The app shows the winner and offers a rematch. It keeps no data.
 
 ## Design and accessibility (WCAG 2.2 AA on screens)
@@ -50,6 +50,6 @@ Three.js scene (`@tangible/three` anchoring), Web Audio sound effects and the HU
 - Hide the arena: game paused, no events applied.
 
 ## Open questions
-- [DÉCISION OUVERTE] Visual style: AR over the camera image (simple, "wow" with the real cards) or a stylised arena (more polished, hides tracking jitter). Recommendation: AR over the camera image, plus a soft shadow and an idle animation to hide jitter.
-- [DÉCISION OUVERTE] 3D assets: public CC0 low-poly models (for example Kenney or Quaternius, licence to check per pack) or procedural models. Recommendation: CC0 glTF, credited in the app.
-- [DÉCISION OUVERTE] Rules depth: real time with attack cooldowns (suits two players on one table) or turn-based.
+- [OPEN DECISION] Visual style: AR over the camera image (simple, "wow" with the real cards) or a stylised arena (more polished, hides tracking jitter). Recommendation: AR over the camera image, plus a soft shadow and an idle animation to hide jitter.
+- [OPEN DECISION] 3D assets: public CC0 low-poly models (for example Kenney or Quaternius, licence to check per pack) or procedural models. Recommendation: CC0 glTF, credited in the app.
+- [OPEN DECISION] Rules depth: real time with attack cooldowns (suits two players on one table) or turn-based.

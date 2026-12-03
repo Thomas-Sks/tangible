@@ -1,12 +1,12 @@
-# Voix des objets: Tasks
+# Talking Objects: Tasks
 
 Blocked on review of requirements.md (open decisions). Test-first: replay scenes before handlers.
 
 - [ ] 0. Spike (needs hardware)
-  - Glasses: DAT CameraAccess sample at 504 x 896 / 24 fps; measured fps and latency; smallest marker read reliably at 30, 40 and 50 cm
+  - Glasses: no device available. Build the bridge against the DAT docs and MockDevice only; mark glasses results as untested
   - Phone strap: same distances with `browserCamera`
-  - Record both with devtools or the bridge; save the fixtures under `apps/app-voix/fixtures/`
-- [ ] 1. Scaffold with `scaffold_app { name: "app-voix", preset: "egocentric" }`; data schema; 25-slot registry builder; marker sheet of slots
+  - Record both with devtools or the bridge; save the fixtures under `apps/talking-objects/fixtures/`
+- [ ] 1. Scaffold with `scaffold_app { name: "talking-objects", preset: "egocentric" }`; data schema; 25-slot registry builder; marker sheet of slots
 - [ ] 2. Replay scenes for each item in requirements.md "Replay tests" (red)
 - [ ] 3. `announcer.ts` until the scenes pass (V1–V6)
 - [ ] 4. `labelling.ts` + unit tests (L1–L5)

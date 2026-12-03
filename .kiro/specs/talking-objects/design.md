@@ -1,4 +1,4 @@
-# Voix des objets: Design
+# Talking Objects: Design
 
 The app is a composition root: registry + `egocentric` camera + a source + speech/earcons + handlers. The core is not modified, except the open proposal in requirements.md.
 
@@ -18,7 +18,7 @@ Consequences:
 
 ## 2. Architecture
 ```
-Meta glasses ──BT──> native bridge (apps/app-voix/bridge-android)
+Meta glasses ──BT──> native bridge (apps/talking-objects/bridge-android)
                        DAT stream (YUV) -> OpenCV Android ArucoDetector (DICT_4X4_50, subpixel)
                        -> JSON { t, width, height, markers:[{id, corners}] } (~200 bytes/frame)
                        -> WebView.postMessage
@@ -30,7 +30,7 @@ Plan B: phone camera -> browserCamera() -> the same PWA, no bridge.
 ```
 Why detection runs natively, not in the WebView: a 504 x 896 RGBA frame is 1.8 MB. At 24 fps that is about 43 MB/s through a JS bridge, which is not realistic. Corners are about 200 bytes per frame. It is still OpenCV's `ArucoDetector`, so detection is not reimplemented. The core still computes the pose from corners, as in decision B.
 
-## 3. Modules (all under `apps/app-voix/src`)
+## 3. Modules (all under `apps/talking-objects/src`)
 | Module | Role |
 |---|---|
 | `registry.ts` | Builds the 25 two-marker slots; merges stored labels as `data` |
@@ -41,14 +41,14 @@ Why detection runs natively, not in the WebView: a 504 x 896 RGBA frame is 1.8 M
 | `speech.ts` | `speechSynthesis` queue, interruptible, rate and voice settings, `aria-live` mirror |
 | `earcons.ts` | Web Audio tones for listening, lost camera and confirmation |
 | `labelling.ts` | Labelling flow state machine (L1–L5) |
-| `phrases.fr.ts` | All user-facing text (single place; translations later) |
+| `phrases.ts` | All user-facing text in one place (English; other languages can be added) |
 | `main.ts` | Composition root and screens |
 
 Handlers reach the outside only through an injected `Output { say(text, priority), earcon(kind) }`, as in the scaffold.
 
 ## 4. Announcer state machine
 - State per slot: `lastAnnouncedT`, `lastUnfocusT`.
-- `focus(slot, c)`: if `c < announceMin`, apply the "not recognised" path with a rate limit. Otherwise, if the slot is unlabelled, say "Boîte sans étiquette". Otherwise announce, unless it was announced less than `repeatMs` ago and has not been out of focus for 1 s.
+- `focus(slot, c)`: if `c < announceMin`, apply the "not recognised" path with a rate limit. Otherwise, if the slot is unlabelled, say "Unlabelled box". Otherwise announce, unless it was announced less than `repeatMs` ago and has not been out of focus for 1 s.
 - `ambiguous(about: focus, objects)`: cancel any pending announcement, then list the labels.
 - `uncertain`: "Non reconnu" path with a 3 s rate limit.
 - Pending speech is cancelled on `unfocus` of the slot being announced, so the app never finishes a name for something no longer held. The note is dropped, the name is kept.
@@ -60,7 +60,7 @@ Handlers reach the outside only through an injected `Output { say(text, priority
 
 ## 6. Screens (minimal, screen-reader first)
 1. First launch: the disclaimer (S1), then camera choice (glasses or phone strap).
-2. Use: one large "Pause / Reprendre" button, the last announcement as text, and the camera status.
+2. Use: one large "Pause / Resume" button, the last announcement as text, and the camera status.
 3. Labelling: guided by voice and text, with one text field and Confirm / Retry buttons.
 4. Labels list: name, note, edit, delete, export and import.
 5. Settings: speech rate, voice, `announceMin`, phone or glasses.
