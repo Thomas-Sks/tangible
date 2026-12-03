@@ -53,6 +53,18 @@ describe("OpenCV.js ArucoDetector + core pose", async () => {
     })
   }
 
+  it("reports blur: low for a sharp marker, high for a defocused one (R8)", () => {
+    const { image } = render(5, cases[1]![1])
+    const sharp = detector.detectGray(image)[0]!.blur!
+    const soft = new cv.Mat()
+    cv.GaussianBlur(image, soft, new cv.Size(0, 0), 2.5)
+    const blurred = detector.detectGray(soft)[0]?.blur
+    image.delete(); soft.delete()
+    expect(sharp).toBeLessThan(0.5)
+    expect(blurred).toBeDefined()
+    expect(blurred!).toBeGreaterThan(sharp + 0.2)
+  })
+
   it("detects from RGBA image data as delivered by a canvas", () => {
     const { image } = render(3, cases[0]![1])
     const rgba = new cv.Mat()

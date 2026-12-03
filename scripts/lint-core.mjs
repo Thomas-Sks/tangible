@@ -1,6 +1,8 @@
 // Core purity checks that dependency-cruiser cannot express.
 //   node scripts/lint-core.mjs vocab   -> application vocabulary deny-list (AO1)
 //   node scripts/lint-core.mjs purity  -> no DOM, no wall clock, no randomness (NFR6)
+// Purity applies to shipped core code. *.test.ts files are exempt on purpose: the performance budget test
+// measures wall time; tests never feed time into the engine (they use frame timestamps or VirtualClock).
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
