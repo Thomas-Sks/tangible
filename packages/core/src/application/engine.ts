@@ -195,7 +195,7 @@ export class Engine {
     const tr = this.tracks.get(id)!
     const seen = obs !== undefined && obs.length > 0
     tr.history.push(seen)
-    if (tr.history.length > this.th.appear.window) tr.history.shift()
+    if (tr.history.length > this.th.appear.ofLast) tr.history.shift()
     tr.visible = seen
     if (!seen) {
       if (tr.present) {

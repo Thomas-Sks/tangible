@@ -6,7 +6,7 @@ export interface CameraConfig {
 }
 
 export interface Thresholds {
-  readonly appear: { readonly minFrames: number; readonly window: number }
+  readonly appear: { readonly minFrames: number; readonly ofLast: number }
   readonly disappearMs: number
   readonly focus: { readonly minSize: number; readonly zone: { readonly x: readonly [number, number]; readonly y: readonly [number, number] }; readonly stableMs: number; readonly unfocusMs: number }
   readonly stable: { readonly stepPos: number; readonly stepRotDeg: number; readonly ms: number }
@@ -24,7 +24,7 @@ export interface Thresholds {
 }
 
 export const defaultThresholds: Thresholds = {
-  appear: { minFrames: 3, window: 5 },
+  appear: { minFrames: 3, ofLast: 5 },
   disappearMs: 500,
   focus: { minSize: 0.008, zone: { x: [0.25, 0.75], y: [0.25, 0.75] }, stableMs: 300, unfocusMs: 300 },
   stable: { stepPos: 0.004, stepRotDeg: 3, ms: 300 },
