@@ -119,7 +119,7 @@ describe("robustness (external review)", () => {
     const s: Scene = { name: "reach", intrinsics: k, camera: preset("egocentric"), fps: 30, durationMs: 4000, noisePx: 0.3, cameraPose: still(cam),
       things: { a: keyframes([{ t: 0, pose: at(0.8) }, { t: 1800, pose: at(0.8) }, { t: 2000, pose: at(0.35) }]) } }
     const ev = runFixture(synthesize(s, reg), reg, { flushMs: 0, thresholds: { focus: { minSize: 0, maxDistance: 0.45 } } }).events
-    const focus = named(ev, "focus") as Array<{ t: number }>
+    const focus = named(ev, "focus") as unknown as Array<{ t: number }>
     expect(focus.length).toBe(1)
     expect(focus[0]!.t).toBeGreaterThan(2000)
   })
