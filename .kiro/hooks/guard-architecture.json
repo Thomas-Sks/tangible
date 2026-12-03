@@ -6,7 +6,7 @@
       "description": "Disabled until task 1 creates the lint:arch and lint:vocab scripts. Blocks core imports of kit/apps/DOM/external libs and application vocabulary in core.",
       "trigger": "PostFileSave",
       "matcher": "^(packages|apps)/.*\\.(ts|tsx|json)$",
-      "action": { "type": "command", "command": "pnpm lint:arch && pnpm lint:vocab" },
+      "action": { "type": "command", "command": "pnpm lint" },
       "enabled": false
     }
   ]

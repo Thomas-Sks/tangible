@@ -1,0 +1,20 @@
+{
+  "name": "tangible",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.29.0",
+  "scripts": {
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint:arch": "depcruise packages --config .dependency-cruiser.cjs",
+    "lint:vocab": "node scripts/lint-core.mjs vocab",
+    "lint:purity": "node scripts/lint-core.mjs purity",
+    "lint": "pnpm lint:arch && pnpm lint:vocab && pnpm lint:purity"
+  },
+  "devDependencies": {
+    "dependency-cruiser": "^18.9.0",
+    "fast-check": "^4.11.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
