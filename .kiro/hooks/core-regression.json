@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Core tests, replay matrix and ghost use cases",
+      "description": "Disabled until tasks 8 and 9 exist. If a ghost case fails, fix the core, never the test.",
+      "trigger": "PostFileSave",
+      "matcher": "^packages/core/src/.*\\.ts$",
+      "action": { "type": "command", "command": "pnpm --filter @tangible/core test && pnpm test:matrix && pnpm test:ghost" },
+      "timeout": 180,
+      "enabled": false
+    }
+  ]
+}
