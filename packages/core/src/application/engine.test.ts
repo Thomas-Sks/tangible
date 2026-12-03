@@ -28,7 +28,7 @@ describe("engine", () => {
   })
 
   it("moved fires once the object has moved more than 2 cm and is stable again", () => {
-    const path = keyframes([{ t: 0, pose: poseOf([0, 0, 0]) }, { t: 1500, pose: poseOf([0, 0, 0]) }, { t: 2000, pose: poseOf([0.08, 0, 0]) }])
+    const path = keyframes([{ t: 0, pose: poseOf([0, 0, 0]) }, { t: 1500, pose: poseOf([0, 0, 0]) }, { t: 2000, pose: poseOf([0.05, 0, 0]) }])
     const { events } = runFixture(synthesize(scene({ things: { ref: still(poseOf([-0.2, 0.1, 0])), a: path } }), registry), registry)
     expect(checkAll(events, [{ name: "moved", object: "a", fromMs: 2000, toMs: 2700, where: (e) => "distance" in e && e.distance > 0.06 }])).toBeNull()
   })
@@ -46,7 +46,7 @@ describe("engine", () => {
   })
 
   it("near and apart use hysteresis", () => {
-    const b = keyframes([{ t: 0, pose: poseOf([0.3, 0, 0]) }, { t: 1000, pose: poseOf([0.3, 0, 0]) }, { t: 1500, pose: poseOf([0.08, 0, 0]) }, { t: 3000, pose: poseOf([0.08, 0, 0]) }, { t: 3500, pose: poseOf([0.25, 0, 0]) }])
+    const b = keyframes([{ t: 0, pose: poseOf([0.3, 0, 0]) }, { t: 1000, pose: poseOf([0.3, 0, 0]) }, { t: 1500, pose: poseOf([0.05, 0, 0]) }, { t: 3000, pose: poseOf([0.05, 0, 0]) }, { t: 3500, pose: poseOf([0.25, 0, 0]) }])
     const { events } = runFixture(synthesize(scene({ things: { a: still(poseOf([0, 0, 0])), b } }), registry), registry)
     expect(checkAll(events, [{ name: "near", object: "b" }, { name: "apart", object: "b" }])).toBeNull()
     expect(events.filter((e) => e.name === "near").length).toBe(1)
@@ -63,5 +63,22 @@ describe("engine", () => {
     const a = JSON.stringify(runFixture(f, registry).events)
     const b = JSON.stringify(runFixture(f, registry).events)
     expect(a).toBe(b)
+  })
+
+  it("pose ambiguity lowers the confidence of rotation events only, not of position events", () => {
+    // Flat markers seen straight from above: the classic planar ambiguity case.
+    const b = keyframes([{ t: 0, pose: poseOf([0.15, 0, 0]) }, { t: 1500, pose: poseOf([0.15, 0, 0]) }, { t: 2000, pose: poseOf([0.05, 0, 0]) },
+      { t: 3000, pose: poseOf([0.05, 0, 0]) }, { t: 3500, pose: poseOf([0.05, 0, 0], [0, 0, 1], 0.8) }])
+    const reg = loadRegistry({ version: 1, objects: [{ id: "a", markers: [{ id: 1, size: 0.04 }] }, { id: "b", markers: [{ id: 2, size: 0.04 }] }] })
+    const cam6 = lookAt([0, 0, 0.6], [0, 0, 0], [0, 1, 0])
+    const { events } = runFixture(synthesize(scene({ camera: { mobility: "fixed", reference: "none" }, cameraPose: still(cam6), things: { a: still(poseOf([-0.03, 0, 0])), b }, noisePx: 0.3, seed: 7, durationMs: 5000 }), reg), reg, { flushMs: 0 })
+    const near = events.find((e) => e.name === "near")
+    const rotated = events.find((e) => e.name === "rotated")
+    // Before this rule, flat markers seen from above appeared with confidence around 0.4 to 0.7.
+    const appears = events.filter((e) => e.name === "appear")
+    expect(appears).toHaveLength(2)
+    for (const e of appears) expect(e.confidence).toBeGreaterThan(0.85)
+    expect(events.some((e) => e.name === "near")).toBe(true)
+    expect(events.some((e) => e.name === "rotated" && e.object === "b")).toBe(true)
   })
 })

@@ -236,14 +236,18 @@ export class Engine {
       cosGrazing: dominant.cosGrazing, sidePx: dominant.sidePx, blur: dominant.blur, ambiguity,
       jitter: vec3.distance(rawFrame.position, framePose.position),
     }
-    const conf = confidence(ev, this.estimated, this.th.confidence.estimatedIntrinsicsCap)
+    // The planar pose ambiguity is about the marker's tilt, not its position. Position-based events use a
+    // confidence without it; rotation-based events (rotated, tilted) use the full confidence.
+    const cap = this.th.confidence.estimatedIntrinsicsCap
+    const conf = confidence({ ...ev, ambiguity: 0 }, this.estimated, cap)
+    const confRot = confidence(ev, this.estimated, cap)
     tr.conf = conf
     tr.ambiguity = ambiguity
 
     if (!tr.present) {
       const count = tr.history.filter(Boolean).length
       if (count < this.th.appear.minFrames) return
-      if (!this.gate("appear", id, conf, ambiguity, t)) return
+      if (!this.gate("appear", id, conf, 0, t)) return
       tr.present = true
       this.rebase(tr, framePose, t)
       tr.frame = this.frameId
@@ -258,10 +262,10 @@ export class Engine {
     tr.lastFramePose = framePose
     const stable = this.isStable(tr, framePose, t)
 
-    this.detectFocus(id, tr, largest, conf, ambiguity, t, k)
-    this.detectMotion(id, tr, framePose, stable, conf, ambiguity, t)
-    this.detectFace(id, tr, obs, conf, ambiguity, t)
-    this.detectMemberships(id, tr, conf, ambiguity, t)
+    this.detectFocus(id, tr, largest, conf, 0, t, k)
+    this.detectMotion(id, tr, framePose, stable, conf, confRot, ambiguity, t)
+    this.detectFace(id, tr, obs, conf, 0, t)
+    this.detectMemberships(id, tr, conf, 0, t)
   }
 
   private rebase(tr: Track, p: Pose, t: number): void {
@@ -318,32 +322,32 @@ export class Engine {
     }
   }
 
-  private detectMotion(id: string, tr: Track, p: Pose, stable: boolean, conf: number, amb: number, t: number): void {
+  private detectMotion(id: string, tr: Track, p: Pose, stable: boolean, conf: number, confRot: number, amb: number, t: number): void {
     const b = tr.baseline!
     if (!this.absolute) { tr.baseline = { ...b, pos: p.position }; }
     if (!stable) return
     if (this.absolute) {
       const d = vec3.distance(p.position, b.pos)
-      if (d > this.th.moved.distance && this.gate("moved", id, conf, amb, t)) {
+      if (d > this.th.moved.distance && this.gate("moved", id, conf, 0, t)) {
         this.emit("moved", t, conf, { object: id, from: b.pos, to: p.position, distance: d, frame: this.frameId })
         tr.baseline = { ...tr.baseline!, pos: p.position }
       }
     }
     const rel = quat.mul(quat.conjugate(b.rot), p.rotation)
     const ang = quat.angle(rel) * RAD
-    if (ang > this.th.rotated.angleDeg && this.gate("rotated", id, conf, amb, t)) {
+    if (ang > this.th.rotated.angleDeg && this.gate("rotated", id, confRot, amb, t)) {
       const s = Math.hypot(rel[0], rel[1], rel[2])
       const axis: Vec3 = s < 1e-9 ? [0, 0, 1] : [rel[0] / s, rel[1] / s, rel[2] / s]
       const sign = rel[3] < 0 ? -1 : 1
-      this.emit("rotated", t, conf, { object: id, angleDeg: ang, axis: vec3.scale(axis, sign), frame: this.frameId })
+      this.emit("rotated", t, confRot, { object: id, angleDeg: ang, axis: vec3.scale(axis, sign), frame: this.frameId })
       tr.baseline = { ...tr.baseline!, rot: p.rotation }
     }
     const incl = this.inclination(p)
     const base = tr.baseline!.incl
     if (incl !== null) {
       if (base === null) tr.baseline = { ...tr.baseline!, incl }
-      else if (Math.abs(incl - base) > this.th.tilted.angleDeg && this.gate("tilted", id, conf, amb, t)) {
-        this.emit("tilted", t, conf, { object: id, inclinationDeg: incl, fromDeg: base, relativeTo: this.up()!.relativeTo })
+      else if (Math.abs(incl - base) > this.th.tilted.angleDeg && this.gate("tilted", id, confRot, amb, t)) {
+        this.emit("tilted", t, confRot, { object: id, inclinationDeg: incl, fromDeg: base, relativeTo: this.up()!.relativeTo })
         tr.baseline = { ...tr.baseline!, incl }
       }
     }
@@ -434,7 +438,7 @@ export class Engine {
         if (near === true) {
           if (d > this.th.near.apart) { this.pairs.set(key, false); this.emit("apart", t, conf, { a, b, distance: d }) }
         } else if (d < this.th.near.near) {
-          if (this.gate("near", a, conf, Math.max(ta.ambiguity, tb.ambiguity), t)) {
+          if (this.gate("near", a, conf, 0, t)) {
             this.pairs.set(key, true)
             this.emit("near", t, conf, { a, b, distance: d })
           }

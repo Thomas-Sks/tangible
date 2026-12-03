@@ -16,7 +16,7 @@ All thresholds are configurable. Every event carries `confidence` in [0,1] and a
 | `uncertain` | confidence too low | - |
 | `ambiguous` | several valid interpretations (e.g. several objects in `focus`) | - |
 
-Confidence decreases with grazing angle, small apparent size, blur, instability.
+Confidence decreases with grazing angle, small apparent size, blur, instability. The planar pose ambiguity (two possible tilts) lowers only the confidence of rotation events (`rotated`, `tilted`); position events and the snapshot confidence ignore it.
 Never emit an event you are not sure of: emit `uncertain` or `ambiguous`.
 Absolute events (`moved`, `liftedFrom`, `placedOn`) are disabled when the camera is mobile and no reference is visible. Relative events stay on.
 Surfaces and zones belong to a reference, so `placedOn`, `liftedFrom`, `enterZone`, `leaveZone` are only evaluated while that reference is visible.
