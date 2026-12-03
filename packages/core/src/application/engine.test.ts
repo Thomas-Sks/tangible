@@ -28,7 +28,7 @@ describe("engine", () => {
   })
 
   it("moved fires once the object has moved more than 2 cm and is stable again", () => {
-    const path = keyframes([{ t: 0, pose: poseOf([0, 0, 0]) }, { t: 1500, pose: poseOf([0, 0, 0]) }, { t: 2000, pose: poseOf([0.05, 0, 0]) }])
+    const path = keyframes([{ t: 0, pose: poseOf([0, 0, 0]) }, { t: 1500, pose: poseOf([0, 0, 0]) }, { t: 2000, pose: poseOf([0.08, 0, 0]) }])
     const { events } = runFixture(synthesize(scene({ things: { ref: still(poseOf([-0.2, 0.1, 0])), a: path } }), registry), registry)
     expect(checkAll(events, [{ name: "moved", object: "a", fromMs: 2000, toMs: 2700, where: (e) => "distance" in e && e.distance > 0.06 }])).toBeNull()
   })
@@ -46,7 +46,7 @@ describe("engine", () => {
   })
 
   it("near and apart use hysteresis", () => {
-    const b = keyframes([{ t: 0, pose: poseOf([0.3, 0, 0]) }, { t: 1000, pose: poseOf([0.3, 0, 0]) }, { t: 1500, pose: poseOf([0.05, 0, 0]) }, { t: 3000, pose: poseOf([0.05, 0, 0]) }, { t: 3500, pose: poseOf([0.25, 0, 0]) }])
+    const b = keyframes([{ t: 0, pose: poseOf([0.3, 0, 0]) }, { t: 1000, pose: poseOf([0.3, 0, 0]) }, { t: 1500, pose: poseOf([0.08, 0, 0]) }, { t: 3000, pose: poseOf([0.08, 0, 0]) }, { t: 3500, pose: poseOf([0.25, 0, 0]) }])
     const { events } = runFixture(synthesize(scene({ things: { a: still(poseOf([0, 0, 0])), b } }), registry), registry)
     expect(checkAll(events, [{ name: "near", object: "b" }, { name: "apart", object: "b" }])).toBeNull()
     expect(events.filter((e) => e.name === "near").length).toBe(1)
