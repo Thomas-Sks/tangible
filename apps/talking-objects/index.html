@@ -3,64 +3,37 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#f6f7f9" />
   <title>Talking Objects</title>
   <link rel="stylesheet" href="./src/style.css" />
+  <link rel="stylesheet" href="./src/user.css" />
 </head>
 <body>
-  <main>
-    <h1>Talking Objects</h1>
-
-    <section id="first-run" aria-labelledby="first-run-title" hidden>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">TO</span><h1>Talking Objects</h1></div>
+    <span id="product-count" class="badge">No products</span>
+  </header>
+  <main class="user">
+    <section id="first-run" class="card" aria-labelledby="first-run-title" hidden>
       <h2 id="first-run-title">Before you start</h2>
       <p id="disclaimer-text"></p>
-      <button id="btn-understand" type="button" class="primary">I understand</button>
+      <button id="btn-understand" type="button" class="primary big">I understand</button>
     </section>
 
-    <section id="home" aria-label="Talking Objects" hidden>
-      <p id="last" class="last" aria-hidden="true">Press Start listening, then pick up a box.</p>
-      <button id="btn-listen" type="button" class="primary" aria-pressed="false">Start listening</button>
-      <button id="btn-label" type="button">Label a box</button>
-      <button id="btn-list" type="button">My boxes</button>
-      <button id="btn-settings" type="button">Settings</button>
-      <p id="camera-status" class="status">Camera off</p>
-    </section>
-
-    <section id="label" aria-labelledby="label-title" hidden>
-      <h2 id="label-title">Label a box</h2>
-      <p id="label-step" class="last">Hold the box in front of you.</p>
-      <form id="label-form" hidden>
-        <label for="label-name">Name</label>
-        <input id="label-name" autocomplete="off" maxlength="80" required />
-        <label for="label-note">Note (optional, for example "morning and evening")</label>
-        <input id="label-note" autocomplete="off" maxlength="200" />
-        <button type="submit" class="primary">Read it back</button>
-      </form>
-      <div id="label-confirm" hidden>
-        <button id="btn-confirm" type="button" class="primary">Confirm and save</button>
-        <button id="btn-retry" type="button">Change it</button>
+    <section id="home" class="stack" aria-label="Talking Objects" hidden>
+      <div class="card announce">
+        <p class="label">Last heard</p>
+        <p id="last" class="last" aria-hidden="true">Press Start listening, then pick up a product.</p>
       </div>
-      <button id="btn-label-cancel" type="button">Cancel</button>
+      <button id="btn-listen" type="button" class="primary big" aria-pressed="false">Start listening</button>
+      <p id="camera-status" class="status center">Camera off</p>
+      <details class="card">
+        <summary>Products and settings</summary>
+        <ul id="list-items" class="items"></ul>
+        <div class="field"><label for="rate">Speech rate</label><input id="rate" type="range" min="0.7" max="1.6" step="0.1" value="1" /></div>
+        <label class="check"><input id="mute" type="checkbox" /> Use my screen reader only (mute the app voice)</label>
+      </details>
     </section>
-
-    <section id="list" aria-labelledby="list-title" hidden>
-      <h2 id="list-title">My boxes</h2>
-      <ul id="list-items"></ul>
-      <button id="btn-print" type="button">Print stickers</button>
-      <button id="btn-export" type="button">Export my labels</button>
-      <label class="file" for="import-file">Import labels</label>
-      <input id="import-file" type="file" accept="application/json,.json" />
-      <button id="btn-list-back" type="button">Back</button>
-    </section>
-
-    <section id="settings" aria-labelledby="settings-title" hidden>
-      <h2 id="settings-title">Settings</h2>
-      <label for="rate">Speech rate</label>
-      <input id="rate" type="range" min="0.6" max="1.8" step="0.1" value="1" />
-      <label class="check"><input id="mute" type="checkbox" /> Mute the app voice (use my screen reader only)</label>
-      <button id="btn-settings-back" type="button">Back</button>
-    </section>
-
     <video id="video" playsinline muted aria-hidden="true"></video>
   </main>
   <div id="live" class="visually-hidden" aria-live="assertive" aria-atomic="true"></div>

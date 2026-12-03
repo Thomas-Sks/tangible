@@ -1,81 +1,73 @@
-# Talking Objects: Design
+# Talking Objects: Design (revision 2)
 
-The app is a composition root: registry + `egocentric` camera + a source + speech/earcons + handlers. The core is not modified, except the open proposal in requirements.md.
+The app is two composition roots sharing one model: the assistant desk (`assistant.html`) and the user app (`index.html`). The core is used through its public options only; rev 2 added two generic core options (`focus.maxDistance`, `confidence.ramps`), each with a second, non-medical use (museum labels read at a set distance; any app with small stickers).
 
 ## 1. Glasses facts (verified on Meta developer docs)
-Sources: [streaming](https://wearables.developer.meta.com/docs/develop/dat/streaming), [stream processing](https://wearables.developer.meta.com/docs/develop/dat/camera-stream-processing/), [Android SDK](https://github.com/meta/meta-wearables-dat-android). Content was rephrased for compliance with licensing restrictions.
+Sources: [streaming](https://wearables.developer.meta.com/docs/develop/dat/streaming), [stream processing](https://wearables.developer.meta.com/docs/develop/dat/camera-stream-processing/). Content was rephrased for compliance with licensing restrictions.
 
-- The Device Access Toolkit is a native SDK for iOS 17.2+ and Android 10+. It is in developer preview: you can test on your own glasses and share with test users, but you cannot publish. The Android packages are on Maven Central (`com.meta.wearable`, 1.1.0). A MockDevice kit and a MockDevice MCP server simulate glasses without hardware.
-- Stream sizes are 720 x 1280, 504 x 896 or 360 x 640, in portrait 9:16. Frame rates are 2, 7, 15, 24 or 30 fps. Over Bluetooth Classic the glasses lower the resolution first, then the frame rate, but never below 15 fps.
-- Frames are cropped to 9:16, already corrected for lens distortion, stabilized, and HEVC-compressed. Lower requested settings can give a cleaner image.
-- The SDK gives no intrinsics. You calibrate on stream frames with a pinhole model (no distortion), holding the glasses still because stabilization moves the image. Calibrate each model, and scale fx, fy, cx and cy by the frame width ratio when the resolution drops.
-- Stabilization moves the image relative to head motion. This does not matter here: `focus` uses image size, image position and stability, not head motion.
-
-Consequences:
-- Request 504 x 896 at 24 fps. Read the real frame size on every frame.
-- Use intrinsics with `dist: []` and `source: "calibrated"` after a one-time calibration per glasses model. Before that, use a field-of-view estimate (confidence is capped).
-- Markers: 5 cm, one per face of the pack. That is about 50 px at 40 cm on the medium stream (estimate, to be confirmed by the spike).
+- The Device Access Toolkit is a native SDK (iOS 17.2+, Android 10+), developer preview only.
+- Streams are portrait 9:16 (720×1280, 504×896, 360×640), already undistorted, stabilized and HEVC-compressed. No intrinsics are given.
+- Consequence: the replay scenes use a 504×896 head camera with fx 360 (`GLASSES` in `src/testing.ts`). The field of view is an estimate and is marked [UNVERIFIED] in requirements.md.
+- No glasses bridge is built (no hardware). The demo uses a phone on a strap, which runs the same user app.
 
 ## 2. Architecture
 ```
-Meta glasses ──BT──> native bridge (apps/talking-objects/bridge-android)
-                       DAT stream (YUV) -> OpenCV Android ArucoDetector (DICT_4X4_50, subpixel)
-                       -> JSON { t, width, height, markers:[{id, corners}] } (~200 bytes/frame)
-                       -> WebView.postMessage
-                     WebView hosts the PWA (same build as the phone version)
-                       glassesSource(): DetectionInput   <- the only glasses-specific code in TypeScript
-                       createTangible({ registry, camera: preset("egocentric"), source })
-                       handlers -> speech + earcons -> phone audio -> glasses speakers (Bluetooth)
-Plan B: phone camera -> browserCamera() -> the same PWA, no bridge.
-```
-Why detection runs natively, not in the WebView: a 504 x 896 RGBA frame is 1.8 MB. At 24 fps that is about 43 MB/s through a JS bridge, which is not realistic. Corners are about 200 bytes per frame. It is still OpenCV's `ArucoDetector`, so detection is not reimplemented. The core still computes the pose from corners, as in decision B.
+Assistant desk (computer)                      Backend (AWS, infra/talking-lambda.js)
+  assistant.ts ── product form, layout preview    POST /voice   code-checked, calls ElevenLabs, returns mp3
+              ── print.ts (exact-size PDF)        POST /kits    stores a kit, returns a 128-bit one-time id (15 min)
+              ── api.ts ──────────────────────>   GET  /kits/{id}  returns the kit once, then deletes it
+              ── QR code with ?kit=<id>           Secret: assistantCode, elevenlabsKey, voiceId (Secrets Manager)
 
-## 3. Modules (all under `apps/talking-objects/src`)
+User app (phone on a strap, or phone paired with glasses)
+  main.ts ── fetchKit(id) -> kitSchema.parse -> db.ts (IndexedDB) -> URL cleaned
+          ── buildRegistry(kit) + cameraConfig + coreThresholds -> createTangible(browserCamera)
+          ── announcer.ts (pure) -> voice.ts (stored mp3, else device voice; aria-live mirror)
+```
+Nothing is sent to ElevenLabs or to the backend while the user is using the app. The key never reaches a browser.
+
+## 3. Modules (`apps/talking-objects/src`)
 | Module | Role |
 |---|---|
-| `registry.ts` | Builds the 25 two-marker slots; merges stored labels as `data` |
-| `data.ts` | Zod schema `{ label, note?, barcode?, createdAt }` |
-| `store.ts` | IndexedDB persistence, export and import (JSON file) |
-| `sources/glasses.ts` | `DetectionInput` from bridge messages; intrinsics from the calibration table scaled by width |
-| `announcer.ts` | Pure state machine: events in, utterances out (V1–V6). No DOM, so it is replay-testable |
-| `speech.ts` | `speechSynthesis` queue, interruptible, rate and voice settings, `aria-live` mirror |
-| `earcons.ts` | Web Audio tones for listening, lost camera and confirmation |
-| `labelling.ts` | Labelling flow state machine (L1–L5) |
-| `phrases.ts` | All user-facing text in one place (English; other languages can be added) |
-| `main.ts` | Composition root and screens |
+| `model.ts` | Zod schemas (product, kit), sticker count and `layout()` per container, registry builder, core thresholds (`REACH_M` 0.45) |
+| `print.ts` | Sticker sheet: exact-size codes, quiet zone, cut lines, product name, 20 mm check square |
+| `api.ts` | `generateVoice`, `uploadKit`, `fetchKit`, `voiceStatus` (base URL from `VITE_TALKING_API`) |
+| `db.ts` | Small IndexedDB key-value store |
+| `announcer.ts` | Pure state machine: events in, utterances out (U1–U6). Replay-tested |
+| `voice.ts` | Plays stored clips, falls back to `speechSynthesis`; interruptible; every message mirrored to `aria-live` |
+| `phrases.ts` | All user-facing text |
+| `assistant.ts` | Desk screens: list, editor with preview, print, voice badge, send by QR |
+| `main.ts` | User screens: disclaimer, home with "Start listening", camera status |
+| `testing.ts` | Scene helpers: `GLASSES`, `PHONE`, `product()`, `head()`, `held()`, `standing()`, `listen()` |
 
-Handlers reach the outside only through an injected `Output { say(text, priority), earcon(kind) }`, as in the scaffold.
+## 4. Layouts
+- `box`: two stickers (front, back), 25 mm.
+- `bottle`: a band of N = ceil(π·d / (1.6·size)) stickers, clamped to 3–6, 20 mm, each normal pointing outward; all belong to one object.
+- `small`: one 15 mm sticker on the cap.
+Marker ids come from `DICT_4X4_250` and are allocated by the app, never typed by the assistant.
 
-## 4. Announcer state machine
-- State per slot: `lastAnnouncedT`, `lastUnfocusT`.
-- `focus(slot, c)`: if `c < announceMin`, apply the "not recognised" path with a rate limit. Otherwise, if the slot is unlabelled, say "Unlabelled box". Otherwise announce, unless it was announced less than `repeatMs` ago and has not been out of focus for 1 s.
-- `ambiguous(about: focus, objects)`: cancel any pending announcement, then list the labels.
-- `uncertain`: "Non reconnu" path with a 3 s rate limit.
-- Pending speech is cancelled on `unfocus` of the slot being announced, so the app never finishes a name for something no longer held. The note is dropped, the name is kept.
+## 5. "Only what is in the hand"
+Handled by core focus settings, not by app geometry:
+- `focus.maxDistance = 0.45 m`, `focus.minSize = 0`.
+- `focus.zone`: x [0.2, 0.8], y [0.3, 1] (the lower-central part of a head camera view, where hands are).
+- `focus.stableMs = 300`, `unfocusMs = 400`.
+- `confidence.ramps.sidePx = [12, 28]` so 15–20 mm stickers at arm's length keep enough confidence.
+The announcer adds only app rules: no repeat within 4 s, `ambiguous` names both items, `uncertain` speaks only within reach (rate-limited to 3 s).
 
-## 5. Core thresholds used (app configuration)
-- `focus.minSize`: lower it for the glasses (a 5 cm marker at 40 cm is about 0.0055 of a 504 x 896 frame). The default 0.008 suits the phone. Exact values come from the spike.
-- `focus.zone`: the central 60 % (head pointing is less precise than a phone).
-- `confidence.min`: keep the core default. The app adds its own stricter `announceMin`.
-
-## 6. Screens (minimal, screen-reader first)
-1. First launch: the disclaimer (S1), then camera choice (glasses or phone strap).
-2. Use: one large "Pause / Resume" button, the last announcement as text, and the camera status.
-3. Labelling: guided by voice and text, with one text field and Confirm / Retry buttons.
-4. Labels list: name, note, edit, delete, export and import.
-5. Settings: speech rate, voice, `announceMin`, phone or glasses.
+## 6. Voice
+- At save time, the desk sends "name. note" to `POST /voice` with the assistant code. The mp3 is stored with the product and travels in the kit.
+- If the voice is not configured (503) or fails, the desk shows it and the user app speaks the same text with the device voice.
+- Rejected: TTS at use time (latency, needs network, costs per pick-up) and a key in the browser.
 
 ## 7. Tests
-- Replay scenes (JSON, `sceneFromJson`) for every item in the "Replay tests" list of requirements.md, run through `announcer` with a fake `Output`.
-- Unit tests for `labelling.ts` (confirm, overwrite, cancel).
-- A contract test for `glassesSource` with recorded bridge messages.
-- Accessibility: axe-core in Playwright on every screen, plus a keyboard-only path test.
-- Manual: VoiceOver and TalkBack runs, and a real pack at 30, 40 and 50 cm with the glasses and with the strap.
+- Replay scenes through `announcer` with a fake output (`announcer.test.ts`): held vs on a shelf, two items, repeat, flip, uncertain in and out of reach.
+- `print.test.ts`: sticker size in the PDF and bottle band count.
+- Playwright E2E (`e2e/app.spec.ts`), backend stubbed: assistant saves a product (voice not configured), sends a kit, the user opens the link, picks the box up in a fake-camera video and hears its name; the link fails the second time. axe WCAG 2.2 AA on every screen.
+- Backend tested live: wrong code, voice not configured, single-use 404, CORS.
 
 ## 8. Risks
 | Risk | Answer |
 |---|---|
-| HEVC compression blurs small markers | Request 504 x 896 at 24 fps or lower; use 5 cm markers; `uncertain` tells the user to come closer |
-| Developer-preview limits | Plan B (phone strap) runs the same PWA; the demo can switch live |
-| Speech overlaps the screen reader | Short utterances; pause on user interaction (A4) |
-| Unknown glasses field of view | Calibration session (ChArUco or board) once per model; FOV estimate until then |
+| Unknown glasses field of view | Phone strap for the demo; measure readable distance on a real device |
+| Small stickers blur under HEVC | 20–25 mm default; `uncertain` asks to hold it closer |
+| Kit link shared by mistake | Single use, 15 min, 128-bit id, removed from the address bar after use |
+| Speech says something medical | Only the assistant's text is spoken (U7) |

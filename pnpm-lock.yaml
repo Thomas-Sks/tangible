@@ -105,6 +105,9 @@ importers:
       '@tangible/source-replay':
         specifier: workspace:*
         version: link:../../packages/source-replay
+      qrcode:
+        specifier: ^1.5.4
+        version: 1.5.4
       zod:
         specifier: ^4.0.0
         version: 4.6.7
@@ -118,6 +121,9 @@ importers:
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
+      '@types/qrcode':
+        specifier: ^1.5.6
+        version: 1.5.6
       fast-check:
         specifier: ^4.11.0
         version: 4.11.0

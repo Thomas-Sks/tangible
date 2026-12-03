@@ -136,8 +136,100 @@ __LAMBDA__
       DeploymentId: !Ref RelayDeployment
       DefaultRouteSettings: { ThrottlingRateLimit: 20, ThrottlingBurstLimit: 40 }
 
+  # ---------------- Talking Objects: voice + one-time kits ----------------
+  KitBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
+      LifecycleConfiguration: { Rules: [{ Id: expire-kits, Status: Enabled, ExpirationInDays: 1 }] }
+
+  TalkingSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Talking Objects - ElevenLabs key and voice (set later), assistant access code (generated)
+      GenerateSecretString:
+        SecretStringTemplate: '{"elevenlabsKey":"","voiceId":"","modelId":"eleven_multilingual_v2"}'
+        GenerateStringKey: assistantCode
+        PasswordLength: 10
+        ExcludePunctuation: true
+        ExcludeLowercase: true
+
+  TalkingRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+        - PolicyName: talking
+          PolicyDocument:
+            Statement:
+              - { Effect: Allow, Action: [s3:PutObject, s3:GetObject, s3:DeleteObject], Resource: !Sub "${KitBucket.Arn}/kits/*" }
+              - { Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: !Ref TalkingSecret }
+
+  TalkingFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: nodejs22.x
+      Handler: index.handler
+      Role: !GetAtt TalkingRole.Arn
+      Timeout: 25
+      MemorySize: 512
+      Environment: { Variables: { BUCKET: !Ref KitBucket, SECRET: !Ref TalkingSecret } }
+      Code:
+        ZipFile: |
+__TALKING__
+
+  TalkingLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${TalkingFunction}"
+      RetentionInDays: 7
+
+  TalkingApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub "${AWS::StackName}-talking"
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins: [!Sub "https://${SiteDistribution.DomainName}", "http://localhost:4176", "http://localhost:5173"]
+        AllowMethods: [GET, POST]
+        AllowHeaders: [content-type, x-assistant-code]
+        MaxAge: 600
+
+  TalkingIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref TalkingApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt TalkingFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  TalkingPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref TalkingFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${TalkingApi}/*"
+
+  RouteVoice: { Type: AWS::ApiGatewayV2::Route, Properties: { ApiId: !Ref TalkingApi, RouteKey: "POST /voice", Target: !Sub "integrations/${TalkingIntegration}" } }
+  RouteKitPut: { Type: AWS::ApiGatewayV2::Route, Properties: { ApiId: !Ref TalkingApi, RouteKey: "POST /kits", Target: !Sub "integrations/${TalkingIntegration}" } }
+  RouteKitGet: { Type: AWS::ApiGatewayV2::Route, Properties: { ApiId: !Ref TalkingApi, RouteKey: "GET /kits/{id}", Target: !Sub "integrations/${TalkingIntegration}" } }
+
+  TalkingStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref TalkingApi
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings: { ThrottlingRateLimit: 10, ThrottlingBurstLimit: 20 }
+
 Outputs:
   SiteUrl: { Value: !Sub "https://${SiteDistribution.DomainName}" }
   SiteBucket: { Value: !Ref SiteBucket }
   DistributionId: { Value: !Ref SiteDistribution }
   SignalingUrl: { Value: !Sub "wss://${RelayApi}.execute-api.${AWS::Region}.amazonaws.com/prod" }
+  TalkingApiUrl: { Value: !Sub "https://${TalkingApi}.execute-api.${AWS::Region}.amazonaws.com" }
+  TalkingSecretArn: { Value: !Ref TalkingSecret }

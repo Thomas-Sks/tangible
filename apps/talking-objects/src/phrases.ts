@@ -1,7 +1,7 @@
 // Every sentence the app says, in one place. Only the user's own label and note are spoken about a box:
 // the app never generates dosage, frequency or medical advice (V7).
 export const PHRASES = {
-  announce: (label: string, note?: string) => (note ? `${label}. ${note}` : label),
+  announce: (label: string, note?: string | undefined) => (note ? `${label}. ${note}` : label),
   notRecognised: "Not recognised, hold it closer.",
   two: (labels: readonly string[]) => `${labels.length} items: ${labels.join(" and ")}. Show only one.`,
   unknown: "Unknown item.",

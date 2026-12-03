@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Talking Objects · Assistant</title>
+  <link rel="stylesheet" href="./src/style.css" />
+  <link rel="stylesheet" href="./src/assistant.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">TO</span><div><h1>Talking Objects</h1><p class="subtitle">Assistant desk</p></div></div>
+    <div class="row">
+      <span id="voice-badge" class="badge">Voice: checking</span>
+      <button id="btn-code" type="button">Assistant code</button>
+    </div>
+  </header>
+  <main class="layout">
+    <section class="card" aria-labelledby="products-title">
+      <div class="row between"><h2 id="products-title">Products</h2><button id="btn-new" type="button" class="primary">New product</button></div>
+      <ul id="product-list" class="product-list" aria-live="polite"></ul>
+      <div class="row">
+        <button id="btn-print" type="button">Print stickers</button>
+        <button id="btn-send" type="button" class="primary">Send to the user</button>
+      </div>
+    </section>
+
+    <section id="editor" class="card" aria-labelledby="editor-title" hidden>
+      <h2 id="editor-title">Product</h2>
+      <form id="product-form" class="form">
+        <div class="field"><label for="f-name">Name</label><input id="f-name" required maxlength="80" placeholder="Doliprane 1000" autocomplete="off" /></div>
+        <div class="field"><label for="f-note">Spoken note (optional)</label><input id="f-note" maxlength="200" placeholder="Morning and evening" autocomplete="off" />
+          <p class="hint">Read after the name. Write it as you want it heard. The app never adds dosage or advice.</p></div>
+        <fieldset class="field"><legend>Container</legend>
+          <div class="segmented" role="radiogroup">
+            <label><input type="radio" name="container" value="box" checked /> Box</label>
+            <label><input type="radio" name="container" value="bottle" /> Bottle</label>
+            <label><input type="radio" name="container" value="small" /> Small item</label>
+          </div>
+        </fieldset>
+        <div class="row">
+          <div class="field grow"><label for="f-size">Sticker size</label>
+            <select id="f-size"><option value="25">25 mm (boxes)</option><option value="20">20 mm (bottles)</option><option value="15">15 mm (caps, vials)</option></select></div>
+          <div id="f-diameter-field" class="field grow" hidden><label for="f-diameter">Bottle diameter (mm)</label><input id="f-diameter" type="number" min="15" max="150" value="50" inputmode="numeric" /></div>
+        </div>
+        <div class="preview" aria-hidden="true"><div id="preview"></div><p id="preview-text" class="hint"></p></div>
+        <div class="row">
+          <button type="submit" class="primary">Save and generate voice</button>
+          <button id="btn-listen" type="button">Listen</button>
+          <button id="btn-delete" type="button" class="danger">Delete</button>
+          <button id="btn-close" type="button">Close</button>
+        </div>
+        <p id="editor-status" class="status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section id="send" class="card" aria-labelledby="send-title" hidden>
+      <h2 id="send-title">Send to the user</h2>
+      <p>Ask the user to scan this code with their phone camera. The link works once, for 15 minutes.</p>
+      <div class="qr-wrap"><img id="qr" alt="QR code to open the products on the user's phone" width="280" height="280" /></div>
+      <p class="hint" id="send-detail"></p>
+      <div class="row"><button id="btn-send-close" type="button">Done</button></div>
+    </section>
+  </main>
+  <dialog id="code-dialog" aria-labelledby="code-title">
+    <form method="dialog" class="form">
+      <h2 id="code-title">Assistant code</h2>
+      <p class="hint">Needed to generate voices and send products. Ask the administrator (it is stored in AWS Secrets Manager).</p>
+      <div class="field"><label for="f-code">Code</label><input id="f-code" autocomplete="off" /></div>
+      <div class="row"><button value="save" class="primary">Save</button><button value="cancel">Cancel</button></div>
+    </form>
+  </dialog>
+  <script type="module" src="./src/assistant.ts"></script>
+</body>
+</html>

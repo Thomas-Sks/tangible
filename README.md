@@ -65,7 +65,11 @@ Declare its side, in metres, as `size` in the registry.
 
 ## Talking Objects (app 1)
 
-A blind or low-vision person picks up a box and hears the name they gave it. Phone on a head or chest strap, audio only, labels stored on the device. Live: https://djgptdc7lb9td.cloudfront.net/talking-objects/index.html. It is an assistive tool, not a medical device.
+A medical assistant (pharmacist, nurse, carer) prepares products on a computer, prints small stickers for boxes, bottles and vials, and sends the kit to a blind or low-vision user with a one-time QR code. The user wears a phone on a head or chest strap (glasses-first design, glasses bridge not built) and hears the name and note of the object in their hand only, never of objects on a shelf. The voice is pre-generated with ElevenLabs when the assistant saves a product (key kept in AWS Secrets Manager); the device voice is the fallback. It is an assistive tool, not a medical device.
+
+- Assistant: https://djgptdc7lb9td.cloudfront.net/talking-objects/assistant.html (access code: `node infra/talking-voice.mjs code`)
+- User: https://djgptdc7lb9td.cloudfront.net/talking-objects/index.html
+- Set the voice: `node infra/talking-voice.mjs set <elevenlabs-key> <voice-id>`
 
 ## Monster Mash (card game)
 

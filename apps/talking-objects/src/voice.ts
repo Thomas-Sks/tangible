@@ -1,31 +1,55 @@
 import type { Output } from "./announcer.js"
 
 /**
- * Output to the user: speech (Web Speech API) and earcons (Web Audio), always mirrored to an aria-live region so
- * screen reader users get every message even with the app voice muted.
+ * Speaks with the product's stored ElevenLabs voice when there is one, else the device voice. Every message is also
+ * written to an aria-live region, so screen reader users get it even with the app voice muted.
  */
 export class Voice implements Output {
   rate = 1
   muted = false
   private ctx: AudioContext | null = null
+  private current: HTMLAudioElement | null = null
+  private readonly clips = new Map<string, string>()
   constructor(private readonly live: HTMLElement, private readonly lastLine: HTMLElement) {}
+
+  /** base64 mp3 per object id, from the kit. */
+  setClips(audio: Readonly<Record<string, string>>): void {
+    for (const url of this.clips.values()) URL.revokeObjectURL(url)
+    this.clips.clear()
+    for (const [id, b64] of Object.entries(audio)) {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+      this.clips.set(id, URL.createObjectURL(new Blob([bytes], { type: "audio/mpeg" })))
+    }
+  }
 
   unlock(): void {
     this.ctx ??= new AudioContext()
     void this.ctx.resume()
   }
 
-  say(text: string, opts: { interrupt?: boolean } = {}): void {
+  say(text: string, opts: { interrupt?: boolean; audioFor?: string } = {}): void {
     this.live.textContent = ""
-    // Re-set after a tick so the same sentence twice is announced twice by screen readers.
-    setTimeout(() => { this.live.textContent = text }, 30)
+    setTimeout(() => { this.live.textContent = text }, 30) // re-set so a repeated sentence is announced again
     this.lastLine.textContent = text
+    if (this.muted) return
+    if (opts.interrupt) { this.current?.pause(); globalThis.speechSynthesis?.cancel() }
+    const clip = opts.audioFor ? this.clips.get(opts.audioFor) : undefined
+    if (clip) {
+      const a = new Audio(clip)
+      a.playbackRate = this.rate
+      this.current = a
+      void a.play().catch(() => this.speak(text))
+      return
+    }
+    this.speak(text)
+  }
+
+  private speak(text: string): void {
     const synth = globalThis.speechSynthesis
-    if (this.muted || !synth) return
-    if (opts.interrupt) synth.cancel()
+    if (!synth) return
     const u = new SpeechSynthesisUtterance(text)
     u.rate = this.rate
-    u.lang = navigator.language || "en-US"
+    u.lang = document.documentElement.lang || "en-US"
     synth.speak(u)
   }
 

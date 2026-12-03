@@ -1,18 +1,15 @@
-# Talking Objects: Tasks
+# Talking Objects: Tasks (revision 2)
 
-- [ ] 0. Spike (needs hardware)
-  - Glasses: no device available. The bridge is specified from the DAT docs only and is not built.
-  - [ ] Phone strap: smallest sticker read reliably at 30, 40 and 50 cm (needs a real phone)
-- [x] 1. Data schema, 25-slot registry builder (two stickers per box), sticker sheet (PDF)
-- [x] 2. Replay scenes with a head-mounted camera for every behaviour, normal and with realism (hand occlusion, blur)
-- [x] 3. `announcer.ts` (V1–V6) until the scenes pass. Found by the scenes: boxes merely seen around the room must not trigger "not recognised" (V3 restricted to a box presented within reach); idle reassurance is based on activity (V6 updated)
-- [x] 4. `labelling.ts` + unit tests (L1–L5): saved only after explicit confirmation
-- [x] 5. `store.ts`: IndexedDB on the device, validated export and import
-- [x] 6. `voice.ts`: speech + earcons, every message mirrored to an aria-live region; rate and mute settings
-- [x] 7. Screens: disclaimer, home, labelling, my boxes, settings; axe WCAG 2.2 AA audit on each (no violation)
-- [x] 8. Camera loss is announced (V8) through the camera adapter's status
-- [x] 9. Fake-camera E2E: label a box, then picking it up says its name; labels survive a reload
-- [x] 10. Offline (service worker)
-- [ ] 11. Glasses bridge (native Android/iOS app around the Device Access Toolkit): not built, no hardware
-- [ ] 12. Manual VoiceOver and TalkBack passes, real-pack test at three distances
-- [ ] 13. Bonus: barcode + Open Food Facts
+- [x] 1. Core options with a second use: `focus.maxDistance` (museum labels), `confidence.ramps`; existing tests unchanged
+- [x] 2. `model.ts`: product and kit schemas, layouts (box, bottle band, small), registry builder, thresholds
+- [x] 3. Replay scenes with a head camera; `announcer.ts` until they pass (U1–U6)
+- [x] 4. `print.ts`: exact-size sticker sheet with check square; `DICT_4X4_250` sheets in devtools
+- [x] 5. Backend: `/voice` (ElevenLabs via Secrets Manager), `/kits` one-time 15 min; tested live
+- [x] 6. Assistant desk: list, editor with layout preview, print, voice badge, send by QR
+- [x] 7. User app: kit download from the link, IndexedDB, stored audio with device-voice fallback, light theme
+- [x] 8. E2E: assistant -> QR -> user hears the product; link single-use; axe WCAG 2.2 AA on every screen
+- [ ] 9. Deploy with `VITE_TALKING_API`
+- [ ] 10. ElevenLabs key and voice id (waiting for the user), then regenerate voices
+- [ ] 11. Real phone on a strap: readable distance for 15, 20, 25 mm stickers
+- [ ] 12. Glasses bridge (native app around the Device Access Toolkit): not built, no hardware
+- [ ] 13. Manual VoiceOver and TalkBack passes

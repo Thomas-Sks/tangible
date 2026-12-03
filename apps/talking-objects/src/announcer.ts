@@ -1,7 +1,7 @@
 import type { PoseSnapshot, TangibleEvent } from "@tangible/core"
 import { PHRASES } from "./phrases.js"
 
-export interface Spoken { readonly name: string; readonly note?: string }
+export interface Spoken { readonly name: string; readonly note?: string | undefined }
 
 export interface Output {
   /** Speak (and mirror to an aria-live region). `audioFor`: play this object's stored voice instead, if any. */
