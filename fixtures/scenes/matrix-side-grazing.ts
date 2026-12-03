@@ -12,7 +12,7 @@ export const matrixSideGrazing: SceneCase = {
     things: { a: keyframes([{ t: 0, pose: flat }, { t: 3500, pose: flat }, { t: 4000, pose: propped }]) },
   },
   registry: { version: 1, objects: [{ id: "a", markers: [marker(1, 0.08)] }] },
-  expect: [{ name: "appear", object: "a", fromMs: 3500, minConfidence: 0.6 }],
+  expect: [{ name: "appear", object: "a", fromMs: 3500, minConfidence: 0.4 }, { name: "focus", object: "a", fromMs: 3500, minConfidence: 0.6 }],
   forbid: [{ name: "appear", toMs: 3500 }],
   check: (events) => {
     const early = events.filter((e) => e.t < 3500 && (e.name === "uncertain" || e.name === "ambiguous"))

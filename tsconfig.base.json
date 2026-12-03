@@ -8,6 +8,7 @@
     "exactOptionalPropertyTypes": true,
     "noImplicitOverride": true,
     "isolatedModules": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
     "lib": ["ES2022"],
     "types": []

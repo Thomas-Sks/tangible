@@ -80,6 +80,30 @@ function rotationFromZ(u: Vec3): Mat3 {
   return quat.toMat3(quat.fromAxisAngle(axis, Math.atan2(s, u[2])))
 }
 
+/**
+ * Least-squares translation for a fixed rotation, using all four corners.
+ * With normalized corners (x, y) and rows r1, r2, r3 of R: x (r3.X + tz) = r1.X + tx and the same for y.
+ */
+function fitTranslation(rotation: Mat3, model: readonly Vec3[], norm: Quad): Vec3 | null {
+  const ata = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+  const atb = [0, 0, 0]
+  const add = (row: [number, number, number], rhs: number) => {
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) ata[i * 3 + j]! += row[i]! * row[j]!
+      atb[i]! += row[i]! * rhs
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const X = model[i]!
+    const [x, y] = norm[i]!
+    const rx = mat3.mulVec(rotation, X) // R X
+    add([1, 0, -x], x * rx[2] - rx[0])
+    add([0, 1, -y], y * rx[2] - rx[1])
+  }
+  const inv = mat3.inverse(ata as unknown as Mat3)
+  return inv ? mat3.mulVec(inv, atb as unknown as Vec3) : null
+}
+
 function rms(k: Intrinsics, p: Pose, side: number, pixels: Quad): number {
   let sum = 0
   const model = markerCorners(side)
@@ -149,8 +173,10 @@ export function markerPoseCandidates(corners: Quad, side: number, k: Intrinsics)
     const r2: Vec3 = [A[1], A[3], rb1]
     const r3 = vec3.cross(r1, r2)
     const rc: Mat3 = [r1[0], r2[0], r3[0], r1[1], r2[1], r3[1], r1[2], r2[2], r3[2]]
-    const rotation = quat.fromMat3(mat3.mul(rv, rc))
-    const position = mat3.mulVec(rv, [0, 0, tz])
+    const rot = mat3.mul(rv, rc)
+    const rotation = quat.fromMat3(rot)
+    // Start from the translation along the centre ray, then refine it against all four corners.
+    const position = fitTranslation(rot, markerCorners(side), norm) ?? mat3.mulVec(rv, [0, 0, tz])
     const p: Pose = { position, rotation }
     // Marker normal must face the camera.
     const normal = quat.rotate(rotation, [0, 0, 1])
