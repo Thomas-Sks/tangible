@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest"
+import { intrinsicsFromFov } from "../domain/camera/camera.js"
+import { loadRegistry } from "../domain/registry/registry.js"
+import { checkAll, checkNone, during, keyframes, lookAt, poseOf, runFixture, still, synthesize, type Scene } from "../testing/index.js"
+import { preset } from "./presets.js"
+
+const registry = loadRegistry({
+  version: 1,
+  objects: [
+    { id: "a", markers: [{ id: 1, size: 0.05 }] },
+    { id: "b", markers: [{ id: 2, size: 0.05 }] },
+  ],
+  references: [{ id: "ref", markers: [{ id: 10, size: 0.08 }], surfaces: [{ id: "plane", size: [0.6, 0.4], contactDistance: 0.01 }] }],
+})
+const k = { ...intrinsicsFromFov(1280, 720, 70), source: "calibrated" as const }
+const cam = lookAt([0, 0, 0.5], [0, 0, 0], [0, 1, 0])
+
+const scene = (over: Partial<Scene>): Scene => ({
+  name: "t", intrinsics: k, camera: preset("overhead"), fps: 30, durationMs: 4000, cameraPose: still(cam),
+  things: { ref: still(poseOf([-0.2, 0.1, 0])), a: still(poseOf([0.05, 0, 0])) }, ...over,
+})
+
+describe("engine", () => {
+  it("appear, then disappear when the marker leaves", () => {
+    const f = synthesize(scene({ things: { a: during(still(poseOf([0, 0, 0])), 500, 2000) } }), registry)
+    const { events } = runFixture(f, registry)
+    expect(checkAll(events, [{ name: "appear", object: "a", fromMs: 500, toMs: 700 }, { name: "disappear", object: "a", fromMs: 2500, toMs: 2700 }])).toBeNull()
+  })
+
+  it("moved fires once the object has moved more than 2 cm and is stable again", () => {
+    const path = keyframes([{ t: 0, pose: poseOf([0, 0, 0]) }, { t: 1500, pose: poseOf([0, 0, 0]) }, { t: 2000, pose: poseOf([0.08, 0, 0]) }])
+    const { events } = runFixture(synthesize(scene({ things: { ref: still(poseOf([-0.2, 0.1, 0])), a: path } }), registry), registry)
+    expect(checkAll(events, [{ name: "moved", object: "a", fromMs: 2000, toMs: 2700, where: (e) => "distance" in e && e.distance > 0.06 }])).toBeNull()
+  })
+
+  it("does not emit moved for an object that stays still", () => {
+    const { events } = runFixture(synthesize(scene({ noisePx: 0.3 }), registry), registry)
+    expect(checkNone(events, { name: "moved" })).toBeNull()
+    expect(checkNone(events, { name: "rotated" })).toBeNull()
+  })
+
+  it("rotated fires for a spin about the object's own axis", () => {
+    const path = keyframes([{ t: 0, pose: poseOf([0, 0, 0]) }, { t: 1500, pose: poseOf([0, 0, 0]) }, { t: 2000, pose: poseOf([0, 0, 0], [0, 0, 1], 1) }])
+    const { events } = runFixture(synthesize(scene({ things: { ref: still(poseOf([-0.2, 0.1, 0])), a: path } }), registry), registry)
+    expect(checkAll(events, [{ name: "rotated", object: "a", where: (e) => "angleDeg" in e && Math.abs(e.angleDeg - 57.3) < 8 }])).toBeNull()
+  })
+
+  it("near and apart use hysteresis", () => {
+    const b = keyframes([{ t: 0, pose: poseOf([0.3, 0, 0]) }, { t: 1000, pose: poseOf([0.3, 0, 0]) }, { t: 1500, pose: poseOf([0.08, 0, 0]) }, { t: 3000, pose: poseOf([0.08, 0, 0]) }, { t: 3500, pose: poseOf([0.25, 0, 0]) }])
+    const { events } = runFixture(synthesize(scene({ things: { a: still(poseOf([0, 0, 0])), b } }), registry), registry)
+    expect(checkAll(events, [{ name: "near", object: "b" }, { name: "apart", object: "b" }])).toBeNull()
+    expect(events.filter((e) => e.name === "near").length).toBe(1)
+  })
+
+  it("placedOn / liftedFrom follow the reference surface", () => {
+    const path = keyframes([{ t: 0, pose: poseOf([0, 0, 0.1]) }, { t: 1000, pose: poseOf([0, 0, 0.1]) }, { t: 1300, pose: poseOf([0, 0, 0]) }, { t: 3000, pose: poseOf([0, 0, 0]) }, { t: 3300, pose: poseOf([0, 0, 0.1]) }])
+    const { events } = runFixture(synthesize(scene({ things: { ref: still(poseOf([-0.2, 0, 0])), a: path }, durationMs: 5000 }), registry), registry)
+    expect(checkAll(events, [{ name: "placedOn", object: "a" }, { name: "liftedFrom", object: "a" }])).toBeNull()
+  })
+
+  it("is deterministic: two runs give identical JSON", () => {
+    const f = synthesize(scene({ noisePx: 0.4, seed: 5 }), registry)
+    const a = JSON.stringify(runFixture(f, registry).events)
+    const b = JSON.stringify(runFixture(f, registry).events)
+    expect(a).toBe(b)
+  })
+})

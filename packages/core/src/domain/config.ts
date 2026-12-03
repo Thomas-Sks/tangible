@@ -1,0 +1,55 @@
+import { defaultOneEuro, type OneEuroConfig } from "./math/one-euro.js"
+
+export interface CameraConfig {
+  readonly mobility: "fixed" | "mobile"
+  readonly reference: "none" | "marker" | "gravity"
+}
+
+export interface Thresholds {
+  readonly appear: { readonly minFrames: number; readonly window: number }
+  readonly disappearMs: number
+  readonly focus: { readonly minSize: number; readonly zone: { readonly x: readonly [number, number]; readonly y: readonly [number, number] }; readonly stableMs: number; readonly unfocusMs: number }
+  readonly stable: { readonly stepPos: number; readonly stepRotDeg: number; readonly ms: number }
+  readonly moved: { readonly distance: number }
+  readonly rotated: { readonly angleDeg: number }
+  readonly tilted: { readonly angleDeg: number }
+  readonly faceChanged: { readonly stableMs: number; readonly hysteresis: number }
+  readonly surface: { readonly stableMs: number }
+  readonly zone: { readonly stableMs: number; readonly margin: number }
+  readonly near: { readonly near: number; readonly apart: number }
+  readonly confidence: { readonly min: number; readonly ambiguityLimit: number; readonly uncertainCooldownMs: number; readonly estimatedIntrinsicsCap: number }
+  readonly disambiguation: { readonly continuityPxPerDeg: number; readonly historyMs: number }
+  readonly filter: OneEuroConfig
+  readonly tickMs: number
+}
+
+export const defaultThresholds: Thresholds = {
+  appear: { minFrames: 3, window: 5 },
+  disappearMs: 500,
+  focus: { minSize: 0.008, zone: { x: [0.25, 0.75], y: [0.25, 0.75] }, stableMs: 300, unfocusMs: 300 },
+  stable: { stepPos: 0.004, stepRotDeg: 3, ms: 300 },
+  moved: { distance: 0.02 },
+  rotated: { angleDeg: 15 },
+  tilted: { angleDeg: 15 },
+  faceChanged: { stableMs: 200, hysteresis: 1.2 },
+  surface: { stableMs: 300 },
+  zone: { stableMs: 150, margin: 0.01 },
+  near: { near: 0.1, apart: 0.15 },
+  confidence: { min: 0.4, ambiguityLimit: 0.6, uncertainCooldownMs: 1000, estimatedIntrinsicsCap: 0.7 },
+  disambiguation: { continuityPxPerDeg: 0.15, historyMs: 1000 },
+  filter: defaultOneEuro,
+  tickMs: 100,
+}
+
+export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] }
+
+export function mergeThresholds(over: DeepPartial<Thresholds> | undefined): Thresholds {
+  const merge = (base: any, o: any): any => {
+    if (o === undefined) return base
+    if (Array.isArray(base) || typeof base !== "object" || base === null) return o
+    const out: any = { ...base }
+    for (const k of Object.keys(o)) out[k] = merge(base[k], o[k])
+    return out
+  }
+  return merge(defaultThresholds, over)
+}

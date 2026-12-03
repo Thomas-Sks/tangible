@@ -1,0 +1,435 @@
+import { type Intrinsics } from "../domain/camera/camera.js"
+import { confidence, type Evidence } from "../domain/events/confidence.js"
+import type { EventName, EventPayloads, ObjectState, PoseSnapshot, TangibleEvent } from "../domain/events/types.js"
+import { mergeThresholds, type CameraConfig, type DeepPartial, type Thresholds } from "../domain/config.js"
+import * as pose from "../domain/math/pose.js"
+import * as quat from "../domain/math/quat.js"
+import * as vec3 from "../domain/math/vec3.js"
+import { PoseFilter } from "../domain/math/one-euro.js"
+import type { Pose, Vec3 } from "../domain/math/types.js"
+import { fusePoses } from "../domain/pose/fuse.js"
+import { MarkerObserver, ownerPoseFromMarker, type MarkerObservation } from "../domain/pose/observe.js"
+import type { Registry, Surface, Zone } from "../domain/registry/registry.js"
+import type { DetectionFrame, MotionSample } from "../ports/in/detection-input.js"
+
+const CAMERA = "camera"
+const RAD = 180 / Math.PI
+
+interface Smoother { filter: PoseFilter; lastT: number }
+interface Membership { on: boolean | null; cand: boolean | null; since: number }
+
+class Track {
+  history: boolean[] = []
+  present = false
+  visible = false
+  lastSeenT = Number.NEGATIVE_INFINITY
+  smoothers = new Map<string, Smoother>()
+  poses = new Map<string, Pose>()
+  frame: string | null = null
+  lastFramePose: Pose | null = null
+  unstableT = 0
+  baseline: { pos: Vec3; rot: Pose["rotation"]; incl: number | null } | null = null
+  face = { cur: null as string | null, cand: null as string | null, since: 0 }
+  focus = { active: false, since: null as number | null, lost: null as number | null }
+  surfaces = new Map<string, Membership>()
+  zones = new Map<string, Membership>()
+  conf = 0
+  ambiguity = 0
+
+  resetState(): void {
+    this.history = []
+    this.present = false
+    this.visible = false
+    this.smoothers.clear()
+    this.poses.clear()
+    this.frame = null
+    this.lastFramePose = null
+    this.baseline = null
+    this.face = { cur: null, cand: null, since: 0 }
+    this.focus = { active: false, since: null, lost: null }
+    this.surfaces.clear()
+    this.zones.clear()
+  }
+}
+
+/** The perception pipeline. Pure, synchronous and deterministic: same frames in, same events out. */
+export class Engine {
+  private readonly th: Thresholds
+  readonly tickMs: number
+  private readonly observer: MarkerObserver
+  private readonly tracks = new Map<string, Track>()
+  private readonly pairs = new Map<string, boolean>()
+  private readonly lastUncertain = new Map<string, number>()
+  private gravity: Vec3 | null = null
+  private lastAmbiguousKey: string | null = null
+  private out: TangibleEvent[] = []
+  private frameId = CAMERA
+  private absolute = true
+  private refCam = new Map<string, Pose>()
+  private lastT = 0
+  private estimated = false
+
+  constructor(private readonly registry: Registry, private readonly camera: CameraConfig, thresholds?: DeepPartial<Thresholds>) {
+    this.th = mergeThresholds(thresholds)
+    this.tickMs = this.th.tickMs
+    this.observer = new MarkerObserver(this.th.disambiguation.continuityPxPerDeg, this.th.disambiguation.historyMs)
+    for (const id of registry.objects.keys()) this.tracks.set(id, new Track())
+  }
+
+  /** Which event families are currently live (R6). */
+  enabled(): { readonly absolute: boolean; readonly relative: boolean } {
+    return { absolute: this.absolute, relative: true }
+  }
+
+  setMotion(m: MotionSample): void { this.gravity = m.gravity }
+
+  step(frame: DetectionFrame): readonly TangibleEvent[] {
+    this.out = []
+    const t = frame.t
+    this.lastT = t
+    this.estimated = frame.intrinsics.source === "estimated"
+    if (frame.motion) this.gravity = frame.motion.gravity
+
+    const objObs = new Map<string, MarkerObservation[]>()
+    const refObs = new Map<string, MarkerObservation[]>()
+    for (const det of frame.markers) {
+      const ref = this.registry.markers.get(det.id)
+      if (!ref) continue
+      const o = this.observer.observe(det, ref, frame.intrinsics, t)
+      if (!o) continue
+      const bucket = ref.kind === "object" ? objObs : refObs
+      const list = bucket.get(ref.owner)
+      if (list) list.push(o)
+      else bucket.set(ref.owner, [o])
+    }
+
+    this.refCam = new Map()
+    for (const id of this.registry.references.keys()) {
+      const list = refObs.get(id)
+      if (list) this.refCam.set(id, fusePoses(list.map((o) => ({ pose: ownerPoseFromMarker(o), weight: o.weight }))))
+    }
+    this.frameId = this.refCam.size > 0 ? (this.refCam.keys().next().value as string) : CAMERA
+    this.absolute = this.frameId !== CAMERA || this.camera.mobility === "fixed"
+
+    for (const id of this.registry.objects.keys()) this.updateObject(id, objObs.get(id), t, frame.intrinsics)
+    this.updateRelations(t)
+    this.updateFocusAmbiguity(t)
+    return this.out
+  }
+
+  /** Time-driven transitions when no frame arrives (disappear, unfocus). */
+  tick(t: number): readonly TangibleEvent[] {
+    this.out = []
+    this.lastT = Math.max(this.lastT, t)
+    for (const [id, tr] of this.tracks) {
+      if (!tr.present) continue
+      const gap = t - tr.lastSeenT
+      if (gap > this.th.disappearMs) this.disappear(id, tr, t)
+      else if (tr.focus.active && gap >= this.th.focus.unfocusMs) this.endFocus(id, tr, t)
+    }
+    this.updateFocusAmbiguity(t)
+    return this.out
+  }
+
+  snapshot(): PoseSnapshot {
+    const objects: ObjectState[] = []
+    for (const [id, tr] of this.tracks) {
+      const surfaces: string[] = []
+      for (const [k, m] of tr.surfaces) if (m.on) surfaces.push(k)
+      const zones: string[] = []
+      for (const [k, m] of tr.zones) if (m.on) zones.push(k)
+      objects.push({
+        id, present: tr.present, visible: tr.visible,
+        pose: tr.visible ? (tr.poses.get(this.frameId) ?? null) : null,
+        cameraPose: tr.visible ? (tr.poses.get(CAMERA) ?? null) : null,
+        confidence: tr.visible ? tr.conf : 0,
+        face: tr.face.cur, focused: tr.focus.active, surfaces, zones,
+      })
+    }
+    const references = [...this.registry.references.keys()].map((id) => ({ id, visible: this.refCam.has(id), cameraPose: this.refCam.get(id) ?? null }))
+    return { t: this.lastT, frame: this.frameId, absoluteEvents: this.absolute, objects, references }
+  }
+
+  // ---- internals -----------------------------------------------------------
+
+  private emit<N extends EventName>(name: N, t: number, conf: number, payload: EventPayloads[N]): void {
+    this.out.push({ name, t, confidence: conf, ...payload } as unknown as TangibleEvent)
+  }
+
+  /** Commit an uncertain claim only with enough confidence; otherwise say so (uncertain or ambiguous). */
+  private gate(name: EventName, id: string, conf: number, ambiguity: number, t: number): boolean {
+    if (conf >= this.th.confidence.min) return true
+    const key = `${name}:${id}`
+    const last = this.lastUncertain.get(key)
+    if (last === undefined || t - last >= this.th.confidence.uncertainCooldownMs) {
+      this.lastUncertain.set(key, t)
+      if (ambiguity > this.th.confidence.ambiguityLimit) this.emit("ambiguous", t, conf, { objects: [id], about: name, reason: "pose-ambiguity" })
+      else this.emit("uncertain", t, conf, { object: id, about: name, reason: "low-confidence" })
+    }
+    return false
+  }
+
+  private smooth(tr: Track, key: string, raw: Pose, t: number): Pose {
+    let s = tr.smoothers.get(key)
+    if (!s || t - s.lastT > this.th.disappearMs) {
+      s = { filter: new PoseFilter(this.th.filter), lastT: t }
+      tr.smoothers.set(key, s)
+    }
+    s.lastT = t
+    return s.filter.filter(raw, t)
+  }
+
+  private disappear(id: string, tr: Track, t: number): void {
+    if (tr.focus.active) this.emit("unfocus", t, tr.conf, { object: id })
+    this.emit("disappear", t, tr.conf, { object: id })
+    for (const key of [...this.pairs.keys()]) if (key.split("|").includes(id)) this.pairs.delete(key)
+    tr.resetState()
+  }
+
+  private endFocus(id: string, tr: Track, t: number): void {
+    tr.focus = { active: false, since: null, lost: null }
+    this.emit("unfocus", t, tr.conf, { object: id })
+  }
+
+  private updateObject(id: string, obs: MarkerObservation[] | undefined, t: number, k: Intrinsics): void {
+    const tr = this.tracks.get(id)!
+    const seen = obs !== undefined && obs.length > 0
+    tr.history.push(seen)
+    if (tr.history.length > this.th.appear.window) tr.history.shift()
+    tr.visible = seen
+    if (!seen) {
+      if (tr.present) {
+        if (t - tr.lastSeenT > this.th.disappearMs) this.disappear(id, tr, t)
+        else {
+          tr.focus.since = null
+          if (tr.focus.active && t - tr.lastSeenT >= this.th.focus.unfocusMs) this.endFocus(id, tr, t)
+        }
+      }
+      return
+    }
+    tr.lastSeenT = t
+
+    // Fuse markers into one object pose in the camera frame, then smooth per frame.
+    const rawCam = fusePoses(obs.map((o) => ({ pose: ownerPoseFromMarker(o), weight: o.weight })))
+    const dominant = obs.reduce((b, o) => (o.weight > b.weight ? o : b))
+    const largest = obs.reduce((b, o) => (o.sizeFrac > b.sizeFrac ? o : b))
+    const ambiguity = Math.min(...obs.map((o) => o.ambiguity))
+    tr.poses.clear()
+    const rawFrame = this.frameId === CAMERA ? rawCam : pose.compose(pose.invert(this.refCam.get(this.frameId)!), rawCam)
+    tr.poses.set(CAMERA, this.smooth(tr, CAMERA, rawCam, t))
+    for (const [rid, rc] of this.refCam) tr.poses.set(rid, this.smooth(tr, rid, pose.compose(pose.invert(rc), rawCam), t))
+    const framePose = tr.poses.get(this.frameId)!
+    const ev: Evidence = {
+      cosGrazing: dominant.cosGrazing, sidePx: dominant.sidePx, blur: dominant.blur, ambiguity,
+      jitter: vec3.distance(rawFrame.position, framePose.position),
+    }
+    const conf = confidence(ev, this.estimated, this.th.confidence.estimatedIntrinsicsCap)
+    tr.conf = conf
+    tr.ambiguity = ambiguity
+
+    if (!tr.present) {
+      const count = tr.history.filter(Boolean).length
+      if (count < this.th.appear.minFrames) return
+      if (!this.gate("appear", id, conf, ambiguity, t)) return
+      tr.present = true
+      this.rebase(tr, framePose, t)
+      tr.frame = this.frameId
+      this.emit("appear", t, conf, { object: id })
+    }
+
+    // Stability and frame changes (R5.3: no spurious motion when the frame changes).
+    if (tr.frame !== this.frameId || !tr.lastFramePose) {
+      this.rebase(tr, framePose, t)
+      tr.frame = this.frameId
+    } else {
+      const dpos = vec3.distance(framePose.position, tr.lastFramePose.position)
+      const drot = quat.angle(quat.mul(quat.conjugate(tr.lastFramePose.rotation), framePose.rotation)) * RAD
+      if (dpos > this.th.stable.stepPos || drot > this.th.stable.stepRotDeg) tr.unstableT = t
+    }
+    tr.lastFramePose = framePose
+    const stable = t - tr.unstableT >= this.th.stable.ms
+
+    this.detectFocus(id, tr, largest, conf, ambiguity, t, k)
+    this.detectMotion(id, tr, framePose, stable, conf, ambiguity, t)
+    this.detectFace(id, tr, obs, conf, ambiguity, t)
+    this.detectMemberships(id, tr, conf, ambiguity, t)
+  }
+
+  private rebase(tr: Track, p: Pose, t: number): void {
+    tr.baseline = { pos: p.position, rot: p.rotation, incl: this.inclination(p) }
+    tr.unstableT = t
+    tr.lastFramePose = p
+  }
+
+  private up(): { readonly dir: Vec3; readonly relativeTo: "reference" | "gravity" } | null {
+    if (this.frameId !== CAMERA) return { dir: [0, 0, 1], relativeTo: "reference" }
+    if (this.gravity) return { dir: vec3.scale(vec3.normalize(this.gravity), -1), relativeTo: "gravity" }
+    return null
+  }
+
+  /** Angle in degrees between the object's own z axis and the up direction. */
+  private inclination(p: Pose): number | null {
+    const up = this.up()
+    if (!up) return null
+    const z = quat.rotate(p.rotation, [0, 0, 1])
+    return Math.acos(Math.min(1, Math.max(-1, vec3.dot(z, up.dir)))) * RAD
+  }
+
+  private detectFocus(id: string, tr: Track, m: MarkerObservation, conf: number, amb: number, t: number, k: Intrinsics): void {
+    void k
+    const f = this.th.focus
+    const inZone = m.centre[0] >= f.zone.x[0] && m.centre[0] <= f.zone.x[1] && m.centre[1] >= f.zone.y[0] && m.centre[1] <= f.zone.y[1]
+    const cond = m.sizeFrac >= f.minSize && inZone
+    if (cond) {
+      tr.focus.lost = null
+      if (!tr.focus.active) {
+        if (tr.focus.since === null) tr.focus.since = t
+        if (t - tr.focus.since >= f.stableMs && this.gate("focus", id, conf, amb, t)) {
+          tr.focus = { active: true, since: null, lost: null }
+          this.emit("focus", t, conf, { object: id })
+        }
+      }
+    } else {
+      tr.focus.since = null
+      if (tr.focus.active) {
+        if (tr.focus.lost === null) tr.focus.lost = t
+        else if (t - tr.focus.lost >= f.unfocusMs) this.endFocus(id, tr, t)
+      }
+    }
+  }
+
+  private detectMotion(id: string, tr: Track, p: Pose, stable: boolean, conf: number, amb: number, t: number): void {
+    const b = tr.baseline!
+    if (!this.absolute) { tr.baseline = { ...b, pos: p.position }; }
+    if (!stable) return
+    if (this.absolute) {
+      const d = vec3.distance(p.position, b.pos)
+      if (d > this.th.moved.distance && this.gate("moved", id, conf, amb, t)) {
+        this.emit("moved", t, conf, { object: id, from: b.pos, to: p.position, distance: d, frame: this.frameId })
+        tr.baseline = { ...tr.baseline!, pos: p.position }
+      }
+    }
+    const rel = quat.mul(quat.conjugate(b.rot), p.rotation)
+    const ang = quat.angle(rel) * RAD
+    if (ang > this.th.rotated.angleDeg && this.gate("rotated", id, conf, amb, t)) {
+      const s = Math.hypot(rel[0], rel[1], rel[2])
+      const axis: Vec3 = s < 1e-9 ? [0, 0, 1] : [rel[0] / s, rel[1] / s, rel[2] / s]
+      const sign = rel[3] < 0 ? -1 : 1
+      this.emit("rotated", t, conf, { object: id, angleDeg: ang, axis: vec3.scale(axis, sign), frame: this.frameId })
+      tr.baseline = { ...tr.baseline!, rot: p.rotation }
+    }
+    const incl = this.inclination(p)
+    const base = tr.baseline!.incl
+    if (incl !== null) {
+      if (base === null) tr.baseline = { ...tr.baseline!, incl }
+      else if (Math.abs(incl - base) > this.th.tilted.angleDeg && this.gate("tilted", id, conf, amb, t)) {
+        this.emit("tilted", t, conf, { object: id, inclinationDeg: incl, fromDeg: base, relativeTo: this.up()!.relativeTo })
+        tr.baseline = { ...tr.baseline!, incl }
+      }
+    }
+  }
+
+  private detectFace(id: string, tr: Track, obs: MarkerObservation[], conf: number, amb: number, t: number): void {
+    const def = this.registry.objects.get(id)!
+    if (new Set(def.markers.map((m) => m.face)).size < 2) return
+    const w = new Map<string, number>()
+    for (const o of obs) w.set(o.ref.face, (w.get(o.ref.face) ?? 0) + o.weight)
+    let dom = ""
+    let domW = -1
+    for (const [face, weight] of w) if (weight > domW) { dom = face; domW = weight }
+    const f = tr.face
+    if (f.cur === null) { f.cur = dom; return }
+    if (dom === f.cur) { f.cand = null; return }
+    if (domW <= (w.get(f.cur) ?? 0) * this.th.faceChanged.hysteresis) return
+    if (f.cand !== dom) { f.cand = dom; f.since = t; return }
+    if (t - f.since >= this.th.faceChanged.stableMs && this.gate("faceChanged", id, conf, amb, t)) {
+      this.emit("faceChanged", t, conf, { object: id, from: f.cur, to: dom })
+      f.cur = dom
+      f.cand = null
+    }
+  }
+
+  private transition(m: Membership, inside: boolean, t: number, stableMs: number): boolean | null {
+    if (m.on === null) { m.on = inside; return null }
+    if (inside === m.on) { m.cand = null; return null }
+    if (m.cand !== inside) { m.cand = inside; m.since = t; return null }
+    return t - m.since >= stableMs ? inside : null
+  }
+
+  private detectMemberships(id: string, tr: Track, conf: number, amb: number, t: number): void {
+    const objDef = this.registry.objects.get(id)!
+    for (const rid of this.refCam.keys()) {
+      const p = tr.poses.get(rid)!
+      const ref = this.registry.references.get(rid)!
+      for (const s of ref.surfaces) {
+        const key = `${rid}/${s.id}`
+        const m = tr.surfaces.get(key) ?? { on: null, cand: null, since: 0 }
+        tr.surfaces.set(key, m)
+        const next = this.transition(m, this.onSurface(p, s, objDef.restHeight), t, this.th.surface.stableMs)
+        if (next === null) continue
+        const name = next ? "placedOn" : "liftedFrom"
+        if (this.gate(name, id, conf, amb, t)) {
+          m.on = next; m.cand = null
+          this.emit(name, t, conf, { object: id, reference: rid, surface: s.id })
+        }
+      }
+      for (const z of ref.zones) {
+        const key = `${rid}/${z.id}`
+        const m = tr.zones.get(key) ?? { on: null, cand: null, since: 0 }
+        tr.zones.set(key, m)
+        const margin = m.on ? this.th.zone.margin : 0
+        const next = this.transition(m, this.inZone(p.position, z, margin), t, this.th.zone.stableMs)
+        if (next === null) continue
+        const name = next ? "enterZone" : "leaveZone"
+        if (this.gate(name, id, conf, amb, t)) {
+          m.on = next; m.cand = null
+          this.emit(name, t, conf, { object: id, reference: rid, zone: z.id })
+        }
+      }
+    }
+  }
+
+  private onSurface(p: Pose, s: Surface, restHeight: number): boolean {
+    const local = pose.compose(pose.invert(s.pose), p).position
+    if (Math.abs(local[2] - restHeight) > s.contactDistance) return false
+    return !s.size || (Math.abs(local[0]) <= s.size[0] / 2 && Math.abs(local[1]) <= s.size[1] / 2)
+  }
+
+  private inZone(p: Vec3, z: Zone, margin: number): boolean {
+    const d = vec3.sub(p, z.center)
+    if (z.shape === "sphere") return vec3.norm(d) <= z.radius + margin
+    return Math.abs(d[0]) <= z.halfExtents[0] + margin && Math.abs(d[1]) <= z.halfExtents[1] + margin && Math.abs(d[2]) <= z.halfExtents[2] + margin
+  }
+
+  private updateRelations(t: number): void {
+    const ids = [...this.tracks].filter(([, tr]) => tr.present && tr.visible).map(([id]) => id)
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        const a = ids[i]!, b = ids[j]!
+        const ta = this.tracks.get(a)!, tb = this.tracks.get(b)!
+        const d = vec3.distance(ta.poses.get(CAMERA)!.position, tb.poses.get(CAMERA)!.position)
+        const key = `${a}|${b}`
+        const near = this.pairs.get(key)
+        const conf = Math.min(ta.conf, tb.conf)
+        if (near === true) {
+          if (d > this.th.near.apart) { this.pairs.set(key, false); this.emit("apart", t, conf, { a, b, distance: d }) }
+        } else if (d < this.th.near.near) {
+          if (this.gate("near", a, conf, Math.max(ta.ambiguity, tb.ambiguity), t)) {
+            this.pairs.set(key, true)
+            this.emit("near", t, conf, { a, b, distance: d })
+          }
+        } else if (near === undefined) this.pairs.set(key, false)
+      }
+    }
+  }
+
+  private updateFocusAmbiguity(t: number): void {
+    const focused = [...this.tracks].filter(([, tr]) => tr.focus.active).map(([id]) => id)
+    if (focused.length < 2) { this.lastAmbiguousKey = null; return }
+    const key = focused.join("|")
+    if (key === this.lastAmbiguousKey) return
+    this.lastAmbiguousKey = key
+    const conf = Math.min(...focused.map((id) => this.tracks.get(id)!.conf))
+    this.emit("ambiguous", t, conf, { objects: focused, about: "focus", reason: "several-objects" })
+  }
+}
