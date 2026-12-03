@@ -1,2 +1,9 @@
 import { defineConfig } from "vite"
-export default defineConfig({ worker: { format: "es" }, optimizeDeps: { exclude: ["@techstark/opencv-js"] } })
+import { offlinePlugin } from "@tangible/source-browser/offline-plugin"
+
+export default defineConfig({
+  base: "./", // served from /talking-objects/ next to the card game
+  plugins: [offlinePlugin({ cacheName: "talking-objects" })],
+  worker: { format: "es" },
+  optimizeDeps: { exclude: ["@techstark/opencv-js"] },
+})

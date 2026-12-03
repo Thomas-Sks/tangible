@@ -63,6 +63,10 @@ Declare its side, in metres, as `size` in the registry.
 - Ghost use cases must pass without changing the core. If one fails on a valid scene, fix the core, not the test.
 - With a moving camera and no reference, absolute events (`moved`, `placedOn`, `liftedFrom`) are switched off rather than guessed.
 
+## Talking Objects (app 1)
+
+A blind or low-vision person picks up a box and hears the name they gave it. Phone on a head or chest strap, audio only, labels stored on the device. Live: https://djgptdc7lb9td.cloudfront.net/talking-objects/index.html. It is an assistive tool, not a medical device.
+
 ## Monster Mash (card game)
 
 Live: https://djgptdc7lb9td.cloudfront.net. Add `?calm=1` to the URL for players who do not want the ending surprise (sudden face and loud sound).

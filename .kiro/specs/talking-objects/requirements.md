@@ -29,7 +29,7 @@ Preset `egocentric`: mobile camera, no reference. Absolute events are off by des
 - V3. WHEN `uncertain` fires, or `focus` fires with confidence below `announceMin`, THE APP SHALL say "Not recognised, bring the box closer" at most once every 3 s, and SHALL NOT say any label.
 - V4. WHEN `ambiguous` fires with `about: "focus"`, THE APP SHALL name all focused labelled slots ("Two boxes: A and B. Show only one.") and SHALL NOT announce one of them alone.
 - V5. WHEN `focus` fires for a slot whose label is null, THE APP SHALL say "Unlabelled box" and offer to label it.
-- V6. WHEN no slot has been seen for `idleMs` (default 20 s) while the session is active, THE APP SHALL play a soft earcon so the user knows the app is still listening.
+- V6. WHEN the app has said nothing and no box has been in focus for `idleMs` (default 20 s) while the session is active (boxes merely visible around the room do not count), THE APP SHALL play a soft earcon so the user knows the app is still listening.
 - V7. THE APP SHALL never generate dosage, frequency or medical advice. The only spoken content is the label and the free note typed by the user.
 - V8. WHEN the camera source stops or fails, THE APP SHALL say so ("Camera lost") and retry. It SHALL NOT stay silent.
 

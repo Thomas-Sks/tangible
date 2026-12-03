@@ -18,6 +18,8 @@ packages/
   source-phone/    phone rear camera -> WebRTC -> screen (MediaStream for source-browser); local pairing relay
   mcp/             MCP server used by the Kiro Power
 apps/              one folder per app (composition roots), created with scaffold_app
+  talking-objects/ app 1: head camera, audio only (announcer, labelling, on-device labels)
+  card-game/       app 2: Monster Mash, fixed camera, 3D, two players, phone-as-camera over WebRTC
 fixtures/          scenes/ (matrix-*, ghost-*), data/ (generated JSONL), harness
 power/             Kiro Power: plugin.json, mcp.json, skills/, dev.kiro/ (INSTRUCTIONS + synced steering)
 infra/             optional AWS demo stack (CloudFront + S3 site, WebSocket pairing relay)
