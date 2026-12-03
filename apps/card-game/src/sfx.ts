@@ -1,9 +1,9 @@
 /** Sound effects synthesised with Web Audio (no audio files). Every sound has a caption for deaf and hard-of-hearing players. */
-export type Sound = "blip" | "lock" | "pip" | "tick" | "go" | "strike" | "hit" | "shield" | "heal" | "hex" | "ko" | "win" | "weak" | "scream" | "heartbeat"
+export type Sound = "blip" | "lock" | "pip" | "tick" | "go" | "strike" | "hit" | "shield" | "heal" | "hex" | "ko" | "win" | "weak" | "scream" | "heartbeat" | "growl" | "whisper"
 
 export const CAPTIONS: Record<Sound, string> = {
   blip: "[selection click]", lock: "[lock-in chime]", pip: "[energy blip]", tick: "[countdown beep]", go: "[gong]",
-  strike: "[whoosh]", hit: "[thud]", shield: "[shield hum]", heal: "[healing sparkle]", hex: "[cackle]", ko: "[knock-out wail]", win: "[victory fanfare]", weak: "[fizzle]", scream: "[horrible scream]", heartbeat: "[heartbeat]",
+  strike: "[whoosh]", hit: "[thud]", shield: "[shield hum]", heal: "[healing sparkle]", hex: "[cackle]", ko: "[knock-out wail]", win: "[victory fanfare]", weak: "[fizzle]", scream: "[horrible scream]", heartbeat: "[heartbeat]", growl: "[low growl]", whisper: "[whispers]",
 }
 
 export class Sfx {
@@ -18,6 +18,25 @@ export class Sfx {
     this.master = this.ctx.createGain()
     this.master.gain.value = 0.5
     this.master.connect(this.ctx.destination)
+  }
+
+  private drone: { gain: GainNode; osc: OscillatorNode[]; filter: BiquadFilterNode } | null = null
+
+  /** Continuous low drone; `level` 0..1 raises volume, pitch tension and brightness (danger). */
+  setDrone(level: number): void {
+    const c = this.ctx, out = this.master
+    if (!c || !out) return
+    if (!this.drone) {
+      const gain = c.createGain(), filter = c.createBiquadFilter()
+      gain.gain.value = 0; filter.type = "lowpass"; filter.frequency.value = 220
+      filter.connect(gain).connect(out)
+      const osc = [55, 55.7, 82.4].map((f) => { const o = c.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; o.connect(filter); o.start(); return o })
+      this.drone = { gain, osc, filter }
+    }
+    const t = c.currentTime, d = this.drone
+    d.gain.gain.setTargetAtTime(this.muted ? 0 : level * 0.18, t, 0.4)
+    d.filter.frequency.setTargetAtTime(200 + level * 900, t, 0.4)
+    d.osc[1]!.frequency.setTargetAtTime(55.7 + level * 3.5, t, 0.6) // beating grows with danger
   }
 
   play(s: Sound): void {
@@ -59,6 +78,8 @@ export class Sfx {
       case "ko": tone("sawtooth", 600, 60, 1.1, 0.3); break
       case "win": [523, 659, 784, 1047].forEach((f, i) => tone("triangle", f, f, 0.3, 0.25, i * 0.13)); break
       case "weak": tone("square", 300, 120, 0.25, 0.12); break
+      case "growl": tone("sawtooth", 70, 52, 0.9, 0.35); tone("sawtooth", 73, 50, 0.9, 0.25); noise(0.9, 150, 0.25); break
+      case "whisper": noise(1.4, 2600, 0.12); noise(1.1, 3400, 0.08); break
       case "heartbeat": tone("sine", 70, 40, 0.14, 0.6); tone("sine", 65, 38, 0.16, 0.45, 0.22); break
       case "scream": {
         // Distorted screech: detuned saws sliding down plus a noise burst, through a wave shaper.

@@ -63,6 +63,10 @@ Declare its side, in metres, as `size` in the registry.
 - Ghost use cases must pass without changing the core. If one fails on a valid scene, fix the core, not the test.
 - With a moving camera and no reference, absolute events (`moved`, `placedOn`, `liftedFrom`) are switched off rather than guessed.
 
+## Monster Mash (card game)
+
+Live: https://djgptdc7lb9td.cloudfront.net. Add `?calm=1` to the URL for players who do not want the ending surprise (sudden face and loud sound).
+
 ## Known limits
 
 - OpenCV.js is the full 13 MB npm build, loaded in the worker only. A minimal custom build is not done yet.

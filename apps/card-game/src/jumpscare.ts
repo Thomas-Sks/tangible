@@ -23,13 +23,15 @@ const FACE = `<svg viewBox="0 0 400 500" xmlns="http://www.w3.org/2000/svg" aria
   </g>
 </svg>`
 
-const KEY = "monster-mash-jumpscare"
-export const jumpscareEnabled = (): boolean => localStorage.getItem(KEY) !== "off"
-export const setJumpscare = (on: boolean): void => localStorage.setItem(KEY, on ? "on" : "off")
+/**
+ * The ending is a surprise, so it is not announced in the menu. Opt-out for sensitive players: open the game with
+ * `?calm=1` (documented in the README). Reduced-motion users always get the calm version.
+ */
+export const jumpscareEnabled = (): boolean => new URLSearchParams(location.search).get("calm") !== "1"
 
 /**
  * Winner jumpscare: a face rushes at the screen with a scream, one red flash (no strobing), then fades.
- * Reduced-motion users get the face without the rush, shake or flash. Can be switched off on the start screen.
+ * Reduced-motion users get the face without the rush, shake or flash. Can be switched off with ?calm=1.
  */
 export function jumpscare(sfx: Sfx, reducedMotion: boolean): Promise<void> {
   if (!jumpscareEnabled()) return Promise.resolve()

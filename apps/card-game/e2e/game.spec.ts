@@ -24,5 +24,6 @@ test("start → title → select → fight with monsters on the cards (Chrome fa
   await expect.poll(async () => (await game(page)).players.some((p) => p.hp < [14, 8, 11, 10][p.monster]!), { timeout: 30_000 }).toBe(true)
   await page.waitForTimeout(300)
   await page.screenshot({ path: "test-results/4-strike.png" })
+  await expect(page.locator("body")).not.toContainText("🦇")
   expect(errors).toEqual([])
 })

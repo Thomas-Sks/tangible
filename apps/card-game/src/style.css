@@ -137,14 +137,7 @@ body[data-orientation="portrait"] .stage { width: min(100vw, calc(100vh * var(--
 .ambience .fog { position: absolute; left: -50%; width: 200%; height: 38%; bottom: -8%; background: radial-gradient(ellipse at 20% 60%, rgba(200, 190, 255, 0.22), transparent 55%), radial-gradient(ellipse at 60% 70%, rgba(180, 160, 255, 0.18), transparent 50%), radial-gradient(ellipse at 85% 55%, rgba(220, 210, 255, 0.2), transparent 50%); filter: blur(6px); animation: fog 28s linear infinite; }
 .ambience .fog.two { bottom: auto; top: -10%; height: 25%; opacity: 0.6; animation-duration: 40s; animation-direction: reverse; }
 @keyframes fog { from { transform: translateX(0); } to { transform: translateX(25%); } }
-.ambience .bat { position: absolute; font-size: clamp(14px, 2.2vw, 30px); filter: drop-shadow(0 0 4px #000); animation: bat 14s linear infinite; opacity: 0.85; }
-.ambience .bat:nth-child(4) { top: 12%; animation-delay: 0s; }
-.ambience .bat:nth-child(5) { top: 22%; animation-delay: -5s; animation-duration: 18s; font-size: clamp(10px, 1.5vw, 20px); }
-.ambience .bat:nth-child(6) { top: 8%; animation-delay: -9s; animation-duration: 11s; }
-@keyframes bat { 0% { left: -6%; transform: translateY(0) scaleX(1); } 25% { transform: translateY(-14px); } 50% { transform: translateY(8px); } 75% { transform: translateY(-10px); } 100% { left: 106%; transform: translateY(0); } }
 .ambience .vines { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(18,10,34,0.9), transparent 9%, transparent 91%, rgba(18,10,34,0.9)); }
-@media (prefers-reduced-motion: reduce) { .ambience .bat { display: none; } }
-
 /* ---------- Horror layer ---------- */
 :root { --blood: #c4001a; --blood-dark: #4a0008; }
 html, body { background: radial-gradient(ellipse at 50% 15%, #2b0a14 0%, #0b0508 55%, #000 100%) fixed; }
@@ -213,3 +206,29 @@ body.shake #ui, body.shake .stage-wrap { animation: shake 0.12s linear infinite;
 /* Winner screen: dripping red title */
 #winner-name { color: #ff1a2e; }
 @media (prefers-reduced-motion: reduce) { .grain, .logo, .logo.drip::after, body.dread .blood-edge { animation: none !important; } }
+
+/* Player marks: shape + colour, never colour alone */
+.mark { display: inline-block; width: 0.8em; height: 0.8em; vertical-align: -0.05em; margin-right: 0.15em; }
+.mark-p1 { border-radius: 50%; background: var(--pumpkin); box-shadow: 0 0 8px var(--pumpkin); }
+.mark-p2 { background: var(--ghost); transform: rotate(45deg) scale(0.85); box-shadow: 0 0 8px var(--ghost); }
+.title-card .mark { width: 2rem; height: 2rem; margin: 0.2rem 0 0.4rem; }
+
+/* Blood splatter on the side of the player who was hit */
+.splatter { position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0; }
+.splatter.show { animation: splat 1.8s ease-out forwards; }
+.splatter.p1 { background: radial-gradient(circle at 6% 45%, rgba(150, 0, 15, 0.75) 0 6%, transparent 14%), radial-gradient(circle at 14% 70%, rgba(120, 0, 12, 0.7) 0 3%, transparent 8%), radial-gradient(circle at 3% 20%, rgba(170, 0, 20, 0.6) 0 4%, transparent 10%), linear-gradient(90deg, rgba(110, 0, 12, 0.55), transparent 25%); }
+.splatter.p2 { background: radial-gradient(circle at 94% 45%, rgba(150, 0, 15, 0.75) 0 6%, transparent 14%), radial-gradient(circle at 86% 70%, rgba(120, 0, 12, 0.7) 0 3%, transparent 8%), radial-gradient(circle at 97% 20%, rgba(170, 0, 20, 0.6) 0 4%, transparent 10%), linear-gradient(270deg, rgba(110, 0, 12, 0.55), transparent 25%); }
+@keyframes splat { 0% { opacity: 1; filter: blur(0); } 70% { opacity: 0.8; } 100% { opacity: 0; filter: blur(2px); } }
+
+/* The night closes in: darkness grows the longer the fight lasts (set by --night 0..1) */
+.night { position: fixed; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(ellipse at center, transparent calc(70% - var(--night, 0) * 45%), rgba(0, 0, 0, calc(0.35 + var(--night, 0) * 0.6)) 100%); transition: background 1s linear; }
+/* Lights dying for a moment (dims, never flashes) */
+body.flicker .stage { filter: brightness(0.25); transition: filter 0.06s; }
+body .stage { transition: filter 0.25s; }
+
+/* Full energy: the threatened opponent's panel trembles, the attacker's pips throb */
+.corner.loaded .pips span.on { animation: throb 0.5s ease-in-out infinite alternate; }
+.corner.threatened { animation: tremble 0.12s linear infinite; border-color: #ff1a2e; }
+@keyframes throb { to { transform: scale(1.25); box-shadow: 0 0 18px currentColor; } }
+@keyframes tremble { 0% { transform: translate(0, 0); } 33% { transform: translate(-1.5px, 1px); } 66% { transform: translate(1.5px, -1px); } 100% { transform: translate(0, 0); } }
+@media (prefers-reduced-motion: reduce) { .corner.threatened, .corner.loaded .pips span.on { animation: none !important; } }

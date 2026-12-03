@@ -68,8 +68,8 @@ export class Hud {
     if (s.phase === "paused" && s.lostPlayer !== null) $("#paused-who").textContent = `Show your card, ${PLAYER_STYLE[s.lostPlayer].name}`
     if (s.phase === "match-over") {
       const w = PLAYERS.find((p) => s.players[p].roundsWon >= ROUNDS_TO_WIN) ?? 0
-      $("#winner-name").textContent = `${PLAYER_STYLE[w].icon} ${PLAYER_STYLE[w].name} wins!`
-      $("#winner-monster").textContent = `${MONSTERS[s.players[w].monster]!.name} rules the night.`
+      $("#winner-name").textContent = `${PLAYER_STYLE[w].name} survives.`
+      $("#winner-monster").textContent = `${MONSTERS[s.players[w].monster]!.name} rules the night. The other one will not be coming back.`
       $("#winner-score").textContent = ROUNDS_TO_WIN > 1 ? `${s.players[0].roundsWon} – ${s.players[1].roundsWon}` : ""
     }
   }

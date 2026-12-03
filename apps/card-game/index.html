@@ -13,7 +13,7 @@
     <div id="stage" class="stage" aria-hidden="true">
       <video id="video" playsinline muted></video>
       <canvas id="gl"></canvas>
-      <div class="ambience"><div class="moon"></div><div class="fog"></div><div class="fog two"></div><span class="bat">🦇</span><span class="bat">🦇</span><span class="bat">🦇</span><div class="vines"></div></div>
+      <div class="ambience"><div class="moon"></div><div class="fog"></div><div class="fog two"></div><div class="vines"></div></div>
       <div id="floaters" class="floaters"></div>
     </div>
   </div>
@@ -28,7 +28,6 @@
         <button id="btn-print" type="button">Print the cards</button>
         <button id="btn-howto" type="button">How to play</button>
       </div>
-      <label class="opt"><input id="opt-jumpscare" type="checkbox" checked /> Jumpscare at the end (sudden face and loud scream)</label>
       <p class="hint">Point the camera down at the table. Keyboard: Enter to start, H for help, M to mirror the view, T for tracking info, R to record a session.</p>
       <div id="pair" class="pair" hidden>
         <img id="pair-qr" alt="QR code to open the phone camera page" />
@@ -46,8 +45,8 @@
       <h1 tabindex="-1" class="logo small">Monster <span>Mash</span></h1>
       <p class="sub">Place both cards face up in front of the camera</p>
       <div class="title-cards">
-        <div id="title-card-1" class="title-card p1"><span class="icon" aria-hidden="true">🎃</span> Player 1 <span class="state">Card not seen</span></div>
-        <div id="title-card-2" class="title-card p2"><span class="icon" aria-hidden="true">🦇</span> Player 2 <span class="state">Card not seen</span></div>
+        <div id="title-card-1" class="title-card p1"><span class="mark mark-p1" aria-hidden="true"></span> Player 1 <span class="state">Card not seen</span></div>
+        <div id="title-card-2" class="title-card p2"><span class="mark mark-p2" aria-hidden="true"></span> Player 2 <span class="state">Card not seen</span></div>
       </div>
       <p class="hint">Hold both cards still for one second, or press Enter.</p>
     </section>
@@ -55,14 +54,14 @@
     <section id="screen-select" data-screen class="screen split" hidden>
       <h2 tabindex="-1" class="visually-hidden">Choose your monster</h2>
       <div id="select-1" class="select p1">
-        <div class="who"><span aria-hidden="true">🎃</span> Player 1</div>
+        <div class="who"><span class="mark mark-p1" aria-hidden="true"></span> Player 1</div>
         <div class="name" aria-live="polite"></div><div class="tagline"></div>
         <dl class="stats"><dt>Health</dt><dd class="stat stat-hp"></dd><dt>Power</dt><dd class="stat stat-power"></dd><dt>Charge</dt><dd class="stat stat-speed"></dd></dl>
         <p class="passive"></p><div class="dots"></div><p class="lock"></p>
         <p class="keys">Keys: A / D choose · S lock</p>
       </div>
       <div id="select-2" class="select p2">
-        <div class="who"><span aria-hidden="true">🦇</span> Player 2</div>
+        <div class="who"><span class="mark mark-p2" aria-hidden="true"></span> Player 2</div>
         <div class="name" aria-live="polite"></div><div class="tagline"></div>
         <dl class="stats"><dt>Health</dt><dd class="stat stat-hp"></dd><dt>Power</dt><dd class="stat stat-power"></dd><dt>Charge</dt><dd class="stat stat-speed"></dd></dl>
         <p class="passive"></p><div class="dots"></div><p class="lock"></p>
@@ -79,14 +78,14 @@
     <section id="hud" data-screen class="hud" hidden>
       <h2 tabindex="-1" class="visually-hidden">Fight</h2>
       <div id="corner-1" class="corner p1">
-        <div class="who"><span aria-hidden="true">🎃</span> Player 1 <span class="rounds" aria-label="Rounds won"></span></div>
+        <div class="who"><span class="mark mark-p1" aria-hidden="true"></span> Player 1 <span class="rounds" aria-label="Rounds won"></span></div>
         <div class="monster"></div>
         <div class="hp" role="meter" aria-label="Player 1 health" aria-valuemin="0"><div class="hp-fill"></div><span class="hp-text"></span></div>
         <div class="pips" role="img"></div>
         <div class="shield" hidden>🛡 Shield up</div>
       </div>
       <div id="corner-2" class="corner p2">
-        <div class="who"><span aria-hidden="true">🦇</span> Player 2 <span class="rounds" aria-label="Rounds won"></span></div>
+        <div class="who"><span class="mark mark-p2" aria-hidden="true"></span> Player 2 <span class="rounds" aria-label="Rounds won"></span></div>
         <div class="monster"></div>
         <div class="hp" role="meter" aria-label="Player 2 health" aria-valuemin="0"><div class="hp-fill"></div><span class="hp-text"></span></div>
         <div class="pips" role="img"></div>
@@ -126,6 +125,8 @@
   <pre id="debug" class="debug" hidden aria-label="Tracking debug"></pre>
   <div id="rec" class="rec" hidden>● REC (press R to stop and save)</div>
   <div id="banner" class="banner" aria-hidden="true"></div>
+  <div id="splatter" class="splatter" aria-hidden="true"></div>
+  <div id="night" class="night" aria-hidden="true"></div>
   <p id="caption" class="caption"></p>
   <div id="announcer" class="visually-hidden" aria-live="polite"></div>
   <script type="module" src="./src/main.ts"></script>

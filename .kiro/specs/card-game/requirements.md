@@ -45,7 +45,7 @@ All numbers are game data in the app, tuned by playtests.
 - D3. Doubt events never change the game: no damage, no selection change and no lock come from `uncertain` or `ambiguous`. The game acts only on events the core emitted, which are above the core's confidence threshold. A confident event right after a doubt counts: a replay test showed the core doubts `near` for one frame during a fast push, then confirms it 33 ms later.
 
 ### Screens and UI (Halloween theme)
-- U1. Palette: night purple background, pumpkin orange (player 1), ghost violet (player 2), bone white text. Player identity is never carried by colour alone: player 1 is marked with a pumpkin icon, player 2 with a bat icon.
+- U1. Palette: blood red and black, pumpkin orange (player 1), ghost violet (player 2), bone white text. Player identity is never carried by colour alone: player 1 is marked with a circle, player 2 with a diamond.
 - U2. The fight HUD shows, per player in their top corner: name, monster, HP bar with a number, 3 energy pips, shield state and rounds won. Centre messages: "STRIKE!", "CLASH!", "SHIELD!", "Too weak!", "K.O.!".
 - U3. A 20-second animated "How to play" shows the three gestures: keep apart to charge, push to strike, flip to shield.
 - U4. Every sound has a caption, and every centre message is also in an `aria-live` region. Menus work with the keyboard (arrows, Enter, Escape). Text contrast is at least 4.5:1. Motion effects respect `prefers-reduced-motion`.
@@ -70,5 +70,6 @@ Three.js scene (monsters anchored with `@tangible/three`), DOM HUD, Web Audio so
 - Tracking loss: a card hidden 2 s does not pause; hidden 3 s pauses the round.
 - Full match: the first K.O. ends on the winner screen.
 
-- U5. WHEN a match is won, THE APP SHALL show a short jumpscare (ghoul face, scream, one red flash, no strobing) before the winner screen. It is announced and can be switched off on the start screen; reduced-motion users get a still face without flash or shake.
+- U5. WHEN a match is won, THE APP SHALL show a short jumpscare (ghoul face, scream, one red flash, no strobing) before the winner screen. It is a surprise and is not announced in the menu. `?calm=1` turns it off (documented in the README). Reduced-motion users get a still face without flash or shake.
 - U6. WHILE a monster is at 30 % HP or less, the screen edges pulse red with a heartbeat.
+- U7. Tension comes from game state only: a drone that rises with danger; darkness that closes in the longer a fight lasts; lights that die for a moment now and then (dimming, never flashing; more often at low health); a growl and a trembling opponent panel at full energy; blood on the side of the player who was hit; a heartbeat countdown.

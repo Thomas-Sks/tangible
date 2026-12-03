@@ -4,8 +4,8 @@ import { CARD_MARKER_SIZE, type Player } from "./cards.js"
 const CARD_W = 63, CARD_H = 88 // mm, playing-card size
 const MARKER = CARD_MARKER_SIZE * 1000
 export const PLAYER_STYLE = [
-  { name: "Player 1", color: "#ff7a1a", icon: "🎃", label: "PUMPKIN" },
-  { name: "Player 2", color: "#a26bff", icon: "🦇", label: "BAT" },
+  { name: "Player 1", color: "#ff7a1a", shape: "circle", label: "CIRCLE" },
+  { name: "Player 2", color: "#a26bff", shape: "diamond", label: "DIAMOND" },
 ] as const
 
 function marker(id: number, x: number, y: number): string {
@@ -24,7 +24,10 @@ function face(player: Player, side: "front" | "back", x: number, y: number): str
   const title = side === "front" ? "SUMMON" : "SHIELD"
   return [
     `<rect x="${x + 1.5}" y="${y + 1.5}" width="${CARD_W - 3}" height="${CARD_H - 3}" rx="3" fill="#1b1030" stroke="${s.color}" stroke-width="3"/>`,
-    `<text x="${x + CARD_W / 2}" y="${y + 13}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="6" fill="${s.color}">${s.icon} ${title}</text>`,
+    s.shape === "circle"
+      ? `<circle cx="${x + 12}" cy="${y + 11}" r="3" fill="${s.color}"/>`
+      : `<rect x="${x + 9.5}" y="${y + 8.5}" width="5" height="5" fill="${s.color}" transform="rotate(45 ${x + 12} ${y + 11})"/>`,
+    `<text x="${x + CARD_W / 2 + 3}" y="${y + 13}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="6" fill="${s.color}">${title}</text>`,
     marker(id, mx, my),
     `<text x="${x + CARD_W / 2}" y="${y + CARD_H - 8}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="4.2" fill="#f4ecdf">${s.name} · ${s.label}</text>`,
   ].join("")

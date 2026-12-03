@@ -10,7 +10,7 @@ import { initialState, step, type Effect, type GameInput, type GameState } from 
 import { Hud } from "./hud.js"
 import { connect, InputInterpreter } from "./input.js"
 import { printCards } from "./print.js"
-import { jumpscare, jumpscareEnabled, setJumpscare } from "./jumpscare.js"
+import { jumpscare } from "./jumpscare.js"
 import { Stage } from "./render/scene.js"
 import { CAPTIONS, Sfx, type Sound } from "./sfx.js"
 import QRCode from "qrcode"
@@ -65,13 +65,13 @@ function floater(p: Player, text: string, kind: "dmg" | "heal" | "zero"): void {
 function onEffect(e: Effect): void {
   switch (e.type) {
     case "phase":
-      if (e.phase === "countdown") sound("tick")
+      if (e.phase === "countdown") sound("heartbeat")
       if (e.phase === "fight") { sound("go"); hud.say("FIGHT!", "info"); PLAYERS.forEach((p) => stage.play(p, "revive")) }
       if (e.phase === "round-over") sound("ko")
       break
     case "select": sound("blip"); break
     case "lock": sound(e.locked ? "lock" : "blip"); break
-    case "pip": if (e.pips === 3) sound("pip"); break
+    case "pip": if (e.pips < 3) sound("pip"); break
     case "strike":
       sound("strike")
       stage.play(e.from, "strike")
@@ -80,6 +80,7 @@ function onEffect(e: Effect): void {
         stage.burst(e.to, e.shielded ? 0x9be7ff : 0xff7a1a)
         sound("hit")
         floater(e.to, e.damage > 0 ? `-${e.damage}` : "0", e.damage > 0 ? "dmg" : "zero")
+        if (e.damage > 0) splatter(e.to)
       }, 180)
       hud.say(e.clash ? "CLASH!" : e.shielded ? "BLOCKED!" : "STRIKE!", e.shielded ? "shield" : "strike")
       break
@@ -191,12 +192,56 @@ function renderDebug(): void {
   el.textContent = lines.join("\n")
 }
 
-/** Low health: screen edges pulse red with a heartbeat. */
-let lastBeat = 0
+/**
+ * Tension, all driven by game state:
+ * - low health: red pulsing edges and a heartbeat that speeds up as health drops;
+ * - a drone that rises with danger (lowest health ratio, full-energy opponent);
+ * - the night closes in the longer the fight lasts;
+ * - the lights die for a moment now and then, more often when someone is close to death;
+ * - a full-energy monster growls and the threatened opponent's panel trembles.
+ */
+let lastBeat = 0, fightStart = 0, nextFlicker = 0, lastWhisper = 0
+const loaded: [boolean, boolean] = [false, false]
 function dread(now: number): void {
-  const low = state.phase === "fight" && state.players.some((p) => p.hp > 0 && p.hp / MONSTERS[p.monster]!.hp <= 0.3)
+  const fighting = state.phase === "fight"
+  const ratios = state.players.map((p) => p.hp / MONSTERS[p.monster]!.hp)
+  const worst = Math.min(...ratios)
+  const low = fighting && worst > 0 && worst <= 0.3
   document.body.classList.toggle("dread", low)
-  if (low && now - lastBeat > 1100) { lastBeat = now; sfx.play("heartbeat") }
+  const beatEvery = 1100 - 600 * Math.max(0, (0.3 - worst) / 0.3)
+  if (low && now - lastBeat > beatEvery) { lastBeat = now; sfx.play("heartbeat") }
+
+  if (fighting && fightStart === 0) { fightStart = now; nextFlicker = now + 8000 }
+  if (!fighting && state.phase !== "paused") fightStart = 0
+  const elapsed = fightStart ? (now - fightStart) / 1000 : 0
+  const night = fighting ? Math.min(1, Math.max(0, (elapsed - 20) / 60)) : 0
+  $("night").style.setProperty("--night", night.toFixed(3))
+
+  const anyLoaded = state.players.some((p) => p.pips >= 3)
+  sfx.setDrone(fighting ? Math.min(1, 0.25 + (1 - worst) * 0.5 + (anyLoaded ? 0.2 : 0) + night * 0.2) : 0)
+
+  PLAYERS.forEach((p) => {
+    const full = fighting && state.players[p].pips >= 3
+    $(`corner-${p + 1}`).classList.toggle("loaded", full)
+    $(`corner-${p === 0 ? 2 : 1}`).classList.toggle("threatened", full && !reducedMotion)
+    if (full && !loaded[p]) { sound("growl"); stage.play(p, "summon") }
+    loaded[p] = full
+  })
+
+  if (fighting && !reducedMotion && now > nextFlicker) {
+    document.body.classList.add("flicker")
+    setTimeout(() => document.body.classList.remove("flicker"), 90 + Math.random() * 140)
+    if (Math.random() < 0.5) setTimeout(() => { document.body.classList.add("flicker"); setTimeout(() => document.body.classList.remove("flicker"), 70) }, 260)
+    nextFlicker = now + (low ? 3500 : 7000) + Math.random() * 6000
+  }
+  if (fighting && night > 0.4 && now - lastWhisper > 9000 + Math.random() * 6000) { lastWhisper = now; sound("whisper") }
+}
+
+function splatter(p: Player): void {
+  const el = $("splatter")
+  el.className = `splatter p${p + 1}`
+  void el.offsetWidth
+  el.classList.add("show")
 }
 
 let last = performance.now()
@@ -266,9 +311,6 @@ $("btn-phone").addEventListener("click", async () => {
   await start(() => link.stream)
 })
 $("btn-print").addEventListener("click", printCards)
-const scareBox = $<HTMLInputElement>("opt-jumpscare")
-scareBox.checked = jumpscareEnabled()
-scareBox.addEventListener("change", () => setJumpscare(scareBox.checked))
 $("btn-howto").addEventListener("click", () => toggleHowto(true))
 $("btn-howto-close").addEventListener("click", () => toggleHowto(false))
 window.addEventListener("resize", resize)
