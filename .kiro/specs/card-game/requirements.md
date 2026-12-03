@@ -1,55 +1,71 @@
-# AR Card Game: Requirements
+# Card Game ("Monster Mash"): Requirements
 
-Status: superseded. The game concept is being redesigned with the team (simpler rules); see the next revision.
-Jury criteria served: Design (a complete, polished game), Innovation (paper cards and 3D creatures with no app install), versatility (the opposite of Talking Objects: fixed camera, a reference, a screen and 3D).
+Status: approved concept (face-to-face duel, "Charge, Strike, Shield", fully physical selection). Halloween theme.
+Jury criteria served: Design (a complete game with menus, tutorial and results), Innovation (paper cards summon 3D monsters with no install), versatility (the opposite of Talking Objects: fixed camera, a screen, 3D, two players).
 
 ## Goal
-Two players face each other across a table with printed cards. Each card summons a 3D creature on a shared screen. Players fight by moving, turning and flipping the paper cards. No controller is needed.
+Two players sit face to face at a table, each with one printed card. On the screen they see the camera view with a Halloween monster standing on each card. They fight by moving and flipping the paper cards. There is no controller and no touch screen.
 
 ## Setup
-- Camera: fixed, looking down at a printed A3 "arena" (a phone on a stand, or a USB webcam on an arm). Preset `overhead`.
-- Reference: the arena carries 2 reference markers far apart (better rotation, see pitfalls) and defines the surface `mat` and two zones `side-1` and `side-2`.
-- Cards: 63 x 88 mm, a 40 mm marker on the front (creature) and one on the back (spell). One object per card with two faces.
-- Screen: laptop or TV showing the camera image with creatures anchored on the cards, or a stylised 3D arena (setting).
+- Camera: fixed, looking down at the table (a phone on a stand or a webcam on an arm). Camera configuration `{ mobility: "fixed", reference: "none" }`: there is no arena and no reference marker.
+- Cards: one per player, 63 x 88 mm (playing-card size), a 40 mm marker on each side. Player 1 (orange) uses ids 1 (front) and 2 (back). Player 2 (purple) uses ids 3 (front) and 4 (back).
+- Printable: a single A4 PDF with both cards, cut lines and the player colours.
 
-## Registry
-- Deck: 2 x 6 cards. Card k uses ids 2k (front) and 2k+1 (back). The reference uses ids 0 and 1, so cards start at k = 1.
-- `data` schema (app-owned): `{ owner: 1 | 2, creature: CreatureId, spell: SpellId }`. Creatures and spells are game data in the app.
+## Monsters
+| Monster | HP | Power | Seconds per energy pip | Passive |
+|---|---|---|---|---|
+| Pumpkin King (jack-o'-lantern brute) | 14 | 2 | 1.2 | Its shield blocks all damage |
+| Wisp (ghost) | 8 | 2 | 0.6 | None: the fastest charge |
+| Mummy | 11 | 2 | 0.9 | Heals 1 HP each time it raises its shield (at most once every 3 s) |
+| Hex Witch | 10 | 3 | 1.0 | A 3-pip hit also empties the opponent's energy |
+All numbers are game data in the app, tuned by playtests.
 
 ## Behaviour (EARS)
-- G1. WHEN a card gets `placedOn(mat)` inside its owner's zone, THE APP SHALL summon its creature above the card, with an animation and a sound.
-- G2. WHILE a creature is on the mat, THE APP SHALL keep its model anchored on the card pose (position and heading), following the card in real time.
-- G3. WHEN two creatures of different owners get `near`, THE APP SHALL start a duel between them. The duel ends on `apart` or when one of them is knocked out.
-- G4. WHEN a card in a duel emits `rotated` about its own normal (|axis.z| >= 0.7), THE APP SHALL select the next attack for a counter-clockwise turn (axis.z > 0) and the previous one for a clockwise turn, and show the selection.
-- G5. WHEN a card emits `faceChanged(front -> back)`, THE APP SHALL cast the card's spell once, then wait for `faceChanged(back -> front)` before the spell can be cast again.
-- G6. WHEN a card stays off the mat (`liftedFrom` with no `placedOn` within `recallMs`, default 1.5 s) or `disappear`s, THE APP SHALL recall its creature (it leaves the board and heals).
-- G7. A flip (lift, turn over, put down within `recallMs`) SHALL NOT recall the creature. The `rotated` and `tilted` events of a flip (|axis.z| < 0.7) SHALL NOT change the attack.
-- G8. WHEN `uncertain` or `ambiguous` concerns a card, THE APP SHALL freeze that creature (no action), show a "?" above it, and SHALL NOT apply any game action until confident events resume.
-- G9. WHEN the arena reference is not visible, THE APP SHALL pause the game and show "Show the arena to the camera". Absolute events need the reference.
-- G10. A round ends when one player has no creature left. The app shows the winner and offers a rematch. It keeps no data.
 
-## Design and accessibility (WCAG 2.2 AA on screens)
-- One-tap start, a 20-second tutorial (place, turn, flip, lift), and a printable deck and arena (PDF from the sheet generator).
-- Text HUD for health, selected attack and spell cooldown. Captions for every sound. Colour-blind-safe player colours, also marked with shapes (circle and square).
-- Works with keyboard only for menus. Gameplay is physical by nature.
+### Flow
+- F1. THE APP SHALL show the title screen first, with "Show both cards to start" and a "How to play" option.
+- F2. WHEN both front faces are visible for 1 s on the title screen, THE APP SHALL go to monster selection. The Enter key does the same.
+- F3. WHILE selecting, WHEN a player's card emits `rotated` about its own normal (|axis.z| >= 0.7), THE APP SHALL show the next monster for a counter-clockwise turn and the previous one for a clockwise turn, wrapping around the 4 monsters.
+- F4. WHILE selecting, WHEN a player flips the card (`faceChanged` front to back), THE APP SHALL lock that player's choice. Flipping back to the front unlocks it.
+- F5. WHEN both players are locked, THE APP SHALL show a 3-2-1 countdown and start round 1. Players flip back to the front during the countdown.
+- F6. A match is best of 3 rounds. WHEN a monster reaches 0 HP, THE APP SHALL play its knock-out, give the round to the other player and start the next round after 3 s, with HP and energy reset.
+- F7. WHEN a player wins 2 rounds, THE APP SHALL show the winner screen. Flipping both cards (or Enter) starts a rematch with the same monsters. Removing both cards for 2 s (or Escape) returns to selection.
+
+### Fight
+- C1. WHILE the two cards are not `near` and a card shows its front, THE APP SHALL fill that player's energy by one pip per monster charge interval, up to 3 pips.
+- C2. WHEN `near` fires, THE APP SHALL decide the attacker from the pose stream: a card is attacking if it moved toward the other card faster than `approachSpeed` (default 0.05 m/s) during the last 300 ms. If both cards were attacking, both monsters strike (a clash). If neither, the faster one strikes.
+- C3. WHEN a monster strikes, THE APP SHALL deal damage = pips x power to the other monster, then reset the striker's pips to 0. A strike with 0 pips deals no damage and shows "Too weak!".
+- C4. WHILE a card shows its back during a fight, its monster SHALL be shielded: incoming damage is reduced by 75 % (100 % for Pumpkin King), and its energy SHALL NOT fill.
+- C5. A new strike needs the cards to be `apart` first (core hysteresis), so holding the cards together never repeats damage.
+- C6. Passives: Mummy heals as in the table; Hex Witch's 3-pip strike sets the target's pips to 0.
+
+### Doubt and tracking loss
+- D1. WHEN `uncertain` or `ambiguous` concerns a card and an event the game uses (`appear`, `near`, `apart`, `rotated`, `faceChanged`), THE APP SHALL show a "?" above that monster for 500 ms. Doubt about other events (for example `moved`) is ignored.
+- D2. WHEN a card is not seen for more than 1 s during a fight, THE APP SHALL pause the round with "Show your card, player N" and resume after a 3-2-1 countdown when it is back.
+- D3. Doubt events never change the game: no damage, no selection change and no lock come from `uncertain` or `ambiguous`. The game acts only on events the core emitted, which are above the core's confidence threshold. A confident event right after a doubt counts: a replay test showed the core doubts `near` for one frame during a fast push, then confirms it 33 ms later.
+
+### Screens and UI (Halloween theme)
+- U1. Palette: night purple background, pumpkin orange (player 1), ghost violet (player 2), bone white text. Player identity is never carried by colour alone: player 1 is marked with a pumpkin icon, player 2 with a bat icon.
+- U2. The fight HUD shows, per player in their top corner: name, monster, HP bar with a number, 3 energy pips, shield state and rounds won. Centre messages: "STRIKE!", "CLASH!", "SHIELD!", "Too weak!", "K.O.!".
+- U3. A 20-second animated "How to play" shows the three gestures: keep apart to charge, push to strike, flip to shield.
+- U4. Every sound has a caption, and every centre message is also in an `aria-live` region. Menus work with the keyboard (arrows, Enter, Escape). Text contrast is at least 4.5:1. Motion effects respect `prefers-reduced-motion`.
 
 ## Outputs
-Three.js scene (`@tangible/three` anchoring), Web Audio sound effects and the HUD. All inside the app.
+Three.js scene (monsters anchored with `@tangible/three`), DOM HUD, Web Audio sound effects. All inside the app.
 
 ## Anti-overfitting check
-- Core events used: `placedOn`, `liftedFrom`, `enterZone` (zones), `near`, `apart`, `rotated`, `faceChanged`, `disappear`, `uncertain`, `ambiguous`, plus the pose stream. All already exist.
-- Game concepts (card, creature, duel, spell) stay in the app. The meanings "turn = choose attack" and "flip = spell" are app interpretations of generic events.
-- No core change needed. Checked on a synthetic scene: a spin gives `rotated` with axis.z close to ±1, and a flip gives `liftedFrom`, `faceChanged`, `rotated` 180° about an in-plane axis, `tilted` and `placedOn`. Hence rules G4 and G7.
+- Core events used: `appear`, `disappear`, `near`, `apart`, `rotated`, `faceChanged`, `uncertain`, `ambiguous`, plus the pose stream. All already exist.
+- Game words (card, monster, strike, shield) appear only in `apps/card-game`. The core sees two objects with two faces.
+- No core change needed.
 
 ## Replay tests (written before code)
-- Place a card on side 1: summon. Place it on side 2 (the wrong side): no summon.
-- Bring two opposing cards close: duel. Separate them: duel ends.
-- Turn a card +40° then -50°: attack +1 then -1.
-- Flip a card in place: spell cast once, no recall, attack unchanged.
-- Lift a card for 2 s: recall.
-- Hide the arena: game paused, no events applied.
-
-## Open questions
-- [OPEN DECISION] Visual style: AR over the camera image (simple, "wow" with the real cards) or a stylised arena (more polished, hides tracking jitter). Recommendation: AR over the camera image, plus a soft shadow and an idle animation to hide jitter.
-- [OPEN DECISION] 3D assets: public CC0 low-poly models (for example Kenney or Quaternius, licence to check per pack) or procedural models. Recommendation: CC0 glTF, credited in the app.
-- [OPEN DECISION] Rules depth: real time with attack cooldowns (suits two players on one table) or turn-based.
+- Title: both cards visible for 1 s leads to selection; one card only does not.
+- Selection: turn +40° then -50° gives next then previous monster; flip locks; both locked starts the countdown.
+- Charge: apart for 2 s fills Wisp to 3 pips, Pumpkin King to 1.
+- Strike: player 1 pushes into a still player 2 card: only player 1 strikes, with damage = pips x power.
+- Clash: both push at once: both strike.
+- Shield: player 2 flips, then player 1 strikes with 3 pips: damage reduced by 75 %.
+- Holding cards together after a strike: no second strike.
+- Doubt: a doubt event alone changes nothing; a confident `near` right after it counts.
+- Tracking loss: a card hidden 1.5 s pauses the round.
+- Full match: best of 3 ends on the winner screen.

@@ -33,6 +33,47 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))
 
+  apps/card-game:
+    dependencies:
+      '@tangible/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@tangible/source-browser':
+        specifier: workspace:*
+        version: link:../../packages/source-browser
+      '@tangible/source-replay':
+        specifier: workspace:*
+        version: link:../../packages/source-replay
+      zod:
+        specifier: ^4.0.0
+        version: 4.6.7
+    devDependencies:
+      fast-check:
+        specifier: ^4.11.0
+        version: 4.11.0
+      vite:
+        specifier: ^8.0.0
+        version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)
+
+  apps/talking-objects:
+    dependencies:
+      '@tangible/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@tangible/source-browser':
+        specifier: workspace:*
+        version: link:../../packages/source-browser
+      '@tangible/source-replay':
+        specifier: workspace:*
+        version: link:../../packages/source-replay
+      zod:
+        specifier: ^4.0.0
+        version: 4.6.7
+    devDependencies:
+      vite:
+        specifier: ^8.0.0
+        version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15)
+
   fixtures:
     dependencies:
       '@tangible/core':

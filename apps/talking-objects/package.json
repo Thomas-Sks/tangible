@@ -1,0 +1,20 @@
+{
+  "name": "@tangible-app/talking-objects",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tangible/core": "workspace:*",
+    "@tangible/source-browser": "workspace:*",
+    "@tangible/source-replay": "workspace:*",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "vite": "^8.0.0"
+  }
+}

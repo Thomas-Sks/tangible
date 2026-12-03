@@ -6,7 +6,7 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "pnpm -r --if-present typecheck",
-    "lint:arch": "depcruise packages --config .dependency-cruiser.cjs",
+    "lint:arch": "depcruise packages apps fixtures --config .dependency-cruiser.cjs",
     "lint:vocab": "node scripts/lint-core.mjs vocab",
     "lint:purity": "node scripts/lint-core.mjs purity",
     "lint": "pnpm lint:arch && pnpm lint:vocab && pnpm lint:purity && pnpm power:check",

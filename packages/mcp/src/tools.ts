@@ -183,7 +183,9 @@ export function scaffoldApp(ws: Workspace, i: ScaffoldInput) {
   const tpl = ws.path(".kiro/templates/app-spec")
   if (existsSync(tpl)) {
     for (const f of readdirSync(tpl)) {
-      written.push(ws.write(`.kiro/specs/${i.name}/${f}`, readFileSync(join(tpl, f), "utf8").replaceAll("<App name>", i.name).replace("One sentence: who, what problem.", i.goal)))
+      const target = `.kiro/specs/${i.name}/${f}`
+      if (existsSync(ws.path(target))) continue // never overwrite an existing spec
+      written.push(ws.write(target, readFileSync(join(tpl, f), "utf8").replaceAll("<App name>", i.name).replace("One sentence: who, what problem.", i.goal)))
     }
   }
   return {

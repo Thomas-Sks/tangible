@@ -1,49 +1,53 @@
-# AR Card Game: Design
+# Card Game ("Monster Mash"): Design
 
-The app is a composition root: arena + deck registry + `overhead` camera + `browserCamera` + `@tangible/three` + game handlers. No core change.
+The app is a composition root: two-card registry + fixed camera + `browserCamera` + `@tangible/three` + a pure game reducer.
 
 ## 1. Architecture
 ```
-camera (fixed, overhead) -> browserCamera() -> createTangible({ registry: arena + deck, camera: preset("overhead") })
-  events -> game/ (pure state machine: summon, duel, attack selection, spells, recall)
-  poses  -> render/ (Three.js: video background + creatures anchored with @tangible/three)
-  game state -> hud/ (DOM overlay, aria-live summaries), sfx/ (Web Audio)
+browserCamera() -> createTangible({ registry: 2 cards, camera: { mobility: "fixed", reference: "none" } })
+   events + pose snapshots ──> input.ts (core events -> game inputs, attacker detection)
+                               game.ts  (pure reducer: (state, input) -> state + effects)
+   state ──> render/ (Three.js monsters on cards)   hud/ (DOM screens)   sfx.ts (Web Audio + captions)
 ```
-The game logic is a pure reducer `(state, event, t) -> state, effects[]`, replay-testable with no browser. Rendering only reads state and poses.
+- `game.ts` is pure and has no clock: time comes from event `t` and snapshot `t`. Every rule in requirements.md is a replay test with no browser.
+- `input.ts` turns core events into game inputs: `cardSeen`, `cardLost`, `spin(+1|-1)`, `flip(front|back)`, `contact(attackers)`, `separate`, `doubt`, `tick(t)`. It keeps the last 300 ms of card positions from the pose stream to find the attackers (C2).
 
-## 2. Modules (`apps/card-game/src`)
-| Module | Role |
+## 2. Assets: generated, not downloaded
+The monsters are built procedurally with Three.js (geometry, materials and code-driven animation).
+- No licence or attribution to track, nothing to download, a small bundle, and it works offline (PWA).
+- Animation is code-driven: idle bob, squash on hit, dash on strike, shield bubble, knock-out melt or collapse.
+- Swappable: each monster implements `MonsterModel { root: Object3D; update(dt, state); play(action) }`. A CC0 glTF (for example from Kenney's Graveyard Kit, CC0) can replace one later without touching game code.
+
+| Monster | Build |
 |---|---|
-| `deck.ts` | Arena and 12-card registry builder, card `data` schema |
-| `content/creatures.ts`, `content/spells.ts` | Game data: stats, 3 attacks per creature, element triangle |
-| `game/reducer.ts` | G1–G10 as a pure reducer with timers driven by event `t` (no wall clock) |
-| `game/interpret.ts` | Core events -> game intents (spin vs flip by `axis.z`, recall delay, side by zone) |
-| `render/scene.ts` | Three.js scene, `applyIntrinsics`, video plane, lights, shadows |
-| `render/creatures.ts` | glTF loading, idle, attack and hit animations, "?" marker for frozen creatures |
-| `hud/hud.ts` | Health bars, selected attack, cooldowns, captions, winner screen |
-| `sfx.ts` | Sound effects with captions |
-| `main.ts` | Composition root, tutorial, settings |
+| Pumpkin King | Ribbed sphere (lathe), carved emissive face, stem, crown; inner point light flickers |
+| Wisp | Lathe "sheet" with vertex-shader wave on the hem, translucent, glowing eyes, floats |
+| Mummy | Capsule body wrapped with offset torus bands, one glowing eye, loose bandage ribbons |
+| Hex Witch | Cone hat with a bent tip, cloak cone, floating broom, green spark particles |
 
-## 3. Interpretation rules (app side)
-- Spin vs flip: `rotated` with |axis.z| >= 0.7 is a spin (attack selection, direction = sign of axis.z). Otherwise the turn belongs to a flip and is ignored for attacks.
-- Recall: start a `recallMs` timer on `liftedFrom(mat)`. Cancel it on `placedOn(mat)`. Recall when it expires or on `disappear`.
-- Side: a card's side comes from `enterZone` and `leaveZone` (`side-1`, `side-2`), or from the final snapshot zones on summon.
-- Doubt: `uncertain` or `ambiguous` freezes the card for 500 ms after the last doubtful event.
+## 3. Rendering
+- Camera image as the background. The Three.js camera is built with `applyIntrinsics` (field-of-view estimate until calibrated).
+- Each monster is anchored to its card with `anchor()`. It stands on the card plane and always turns to face the other monster (heading from positions, not from the card angle).
+- Monster height is about 7 cm. Soft contact shadow under each monster, orange and purple rim lights, light fog, floating dust motes.
+- Effects: strike trail, hit flash, floating damage number, shield bubble (fresnel shader), K.O. particles (bats or embers).
+- Performance budget: under 50k triangles total, a single shadow-casting light, and 60 fps on a laptop.
 
-## 4. Rendering
-- Camera image as the background; the Three.js camera built with `applyIntrinsics` from the calibration or FOV estimate, so models sit exactly on the cards.
-- Creatures are scaled to about 6 cm, standing on the card plane, facing the card's "up" edge. Smoothing comes from the core filter. The render interpolates between snapshots to stay at the display frame rate.
-- Contact shadow under each creature, which hides small jitter.
-
-## 5. Tests
-- Replay scenes for every item of "Replay tests" in requirements.md, through `interpret` + `reducer`.
-- Property test: no sequence of only `uncertain` and `ambiguous` events changes the game state.
-- Rendering: a visual smoke test in Playwright with the fake camera (a printed-card video), checking that a creature appears over the card's pixels.
-- Manual: two players, a real table, three lighting conditions.
-
-## 6. Risks
-| Risk | Answer |
+## 4. Screens (DOM over the canvas)
+| Screen | Content |
 |---|---|
-| Card occluded by hands | `disappear` only after 500 ms; recall needs `recallMs`; frozen "?" state |
-| Glare on glossy paper | Matte paper; `uncertain` freezes instead of acting |
-| Webcam not overhead | A phone on a stand works; preset `overhead` only needs the reference visible |
+| Title | Logo "Monster Mash", "Show both cards to start", How to play, card PDF download |
+| Select | Split screen; each half shows the current monster turning on the player's card, stats, passive; "Turn to choose, flip to lock" |
+| Countdown | 3-2-1, "Flip to the front!" |
+| Fight | Corner HUDs, centre messages, captions line |
+| Pause | "Show your card, player N" |
+| Round / Winner | K.O., round score, winner banner, "Flip both cards for a rematch" |
+Font: a free display font bundled with the app (to choose; OFL licence) for titles; the system font for body text.
+
+## 5. Modules (`apps/card-game/src`)
+`cards.ts` (registry and data schema), `monsters.ts` (stats, passives), `game.ts` (reducer), `input.ts` (event interpretation), `render/scene.ts`, `render/monsters/*.ts`, `render/effects.ts`, `hud/*.ts`, `sfx.ts`, `print.ts` (card PDF), `main.ts`.
+
+## 6. Tests
+- Replay scenes (`sceneFromJson`) for every item of "Replay tests", through `input.ts` + `game.ts`.
+- Property test: any sequence of only `uncertain`, `ambiguous` and `tick` inputs never changes HP, selection or locks.
+- Playwright with the fake camera: a two-card video, checking the title advances to selection and a monster canvas renders over each card.
+- Manual: a two-player playtest on a real table.

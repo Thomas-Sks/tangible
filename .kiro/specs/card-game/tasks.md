@@ -1,14 +1,15 @@
-# AR Card Game: Tasks
+# Card Game ("Monster Mash"): Tasks
 
-Blocked on review of requirements.md (open decisions). Test-first.
+Test-first: replay scenes before game code.
 
-- [ ] 0. Spike: print an arena and 4 cards; record spin, flip, lift and near with devtools; save under `apps/card-game/fixtures/`
-- [ ] 1. Scaffold with `scaffold_app { name: "card-game", preset: "overhead" }`; deck and arena registry; printable PDF (arena + cards)
-- [ ] 2. Replay scenes for each item of requirements.md "Replay tests" (red)
-- [ ] 3. `game/interpret.ts` and `game/reducer.ts` until they pass; doubt property test
-- [ ] 4. Content: 6 creatures, 3 attacks each, 6 spells, element triangle, balance pass
-- [ ] 5. Three.js scene with video background and `applyIntrinsics`; creature anchoring; shadows
-- [ ] 6. Animations, sound effects, captions, HUD
-- [ ] 7. Tutorial, winner screen, rematch; keyboard menus; axe checks
-- [ ] 8. Fake-camera Playwright smoke test (creature over the card)
-- [ ] 9. Two-player playtest on a real table; tune thresholds in the app config only
+- [x] 1. `cards.ts` registry (2 cards x 2 faces) and data schema; `monsters.ts` stats
+- [x] 2. Replay scenes for every item of requirements.md "Replay tests" (red)
+- [x] 3. `input.ts` (spin vs flip, attacker detection, card loss) and `game.ts` reducer until green; doubt property test
+- [ ] 4. Printable card PDF (both cards, cut lines, player colours)
+- [ ] 5. Three.js scene: background video, `applyIntrinsics`, anchoring, lights, shadows
+- [ ] 6. Procedural monsters (Pumpkin King, Wisp, Mummy, Hex Witch) with idle, strike, hit, shield, K.O.
+- [ ] 7. Effects and sound effects with captions
+- [ ] 8. Screens: title, how to play, select, countdown, fight HUD, pause, round, winner
+- [ ] 9. Keyboard paths, axe checks, reduced motion
+- [ ] 10. Fake-camera Playwright smoke test
+- [ ] 11. Two-player playtest; tune numbers in `monsters.ts` and thresholds in the app config only
