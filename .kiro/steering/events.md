@@ -26,4 +26,8 @@ Absolute events (`moved`, `liftedFrom`, `placedOn`) are disabled when the camera
 Surfaces and zones belong to a reference, so `placedOn`, `liftedFrom`, `enterZone`, `leaveZone` are only evaluated while that reference is visible.
 Stability = the object stayed within `stable.radius` (12 mm) and `stable.rotDeg` (6°) of its current pose for `stable.ms` (300 ms).
 Continuity (`continuity.reappearMs`, 2 s): an object that reappears soon after `disappear` keeps its history. A different face emits `faceChanged`, and a turn made while it was hidden emits `rotated`. Real hands hide objects while turning or flipping them.
+Rotation step mode (`thresholds: { rotated: { mode: "step", angleDeg: <notch size> } }`):
+- `angleDeg` is the notch spacing (30 for a volume knob, 90 for quarter turns). The core default of 15 applies to settled mode.
+- One event per notch, emitted while the object is still turning. A notch is reached at `rotated.notchAt` × spacing (default 0.75), and the hysteresis means jitter smaller than about a quarter of the spacing never steps.
+- `twistDeg` is signed about the object's own z axis (the marker normal, toward the camera): positive = counter-clockwise as seen by the camera.
 Machine-readable catalogue: `EVENT_CATALOG` in `packages/core/src/domain/events/catalog.ts` (also served by the MCP tool `list_events`).
