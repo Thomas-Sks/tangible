@@ -58,6 +58,7 @@ export class PoseFilter {
   }
   reset(): void { this.pos.reset(); this.rot.reset(); this.last = null }
   filter(p: Pose, t: number): Pose {
+    if (![...p.position, ...p.rotation, t].every(Number.isFinite)) return p
     const rotIn = this.last ? q.align(p.rotation, this.last) : p.rotation
     const pos = this.pos.filter(p.position, t) as unknown as Vec3
     const r = q.normalize(this.rot.filter(rotIn, t) as unknown as Quat)

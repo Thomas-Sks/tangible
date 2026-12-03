@@ -1,4 +1,3 @@
-import { type Intrinsics } from "../domain/camera/camera.js"
 import { confidence, type Evidence } from "../domain/events/confidence.js"
 import type { EventName, EventPayloads, ObjectState, PoseSnapshot, TangibleEvent } from "../domain/events/types.js"
 import { mergeThresholds, type CameraConfig, type DeepPartial, type Thresholds } from "../domain/config.js"
@@ -13,6 +12,13 @@ import type { Registry, Surface, Zone } from "../domain/registry/registry.js"
 import type { DetectionFrame, MotionSample } from "../ports/in/detection-input.js"
 
 const CAMERA = "camera"
+const finite = (...xs: readonly number[]) => xs.every(Number.isFinite)
+const validFrame = (f: DetectionFrame): boolean => {
+  const k = f.intrinsics
+  return !!k && finite(f.t, k.fx, k.fy, k.cx, k.cy, k.width, k.height) && k.fx > 0 && k.fy > 0 && k.width > 0 && k.height > 0 && Array.isArray(f.markers)
+}
+const validDetection = (m: { id: number; corners: readonly (readonly [number, number])[] }): boolean =>
+  Number.isInteger(m.id) && m.id >= 0 && Array.isArray(m.corners) && m.corners.length === 4 && m.corners.every((c) => Array.isArray(c) && finite(c[0], c[1]))
 /** `lost` is consumed by the first frame after reappearance (appear + face detection), then cleared. */
 const queueLostClear = (tr: { lost: unknown; present: boolean; face: { cur: string | null } }) => { if (tr.present && tr.face.cur !== null) tr.lost = null }
 const RAD = 180 / Math.PI
@@ -78,6 +84,9 @@ export class Engine {
   private frameId = CAMERA
   private absolute = true
   private refCam = new Map<string, Pose>()
+  /** Unsmoothed reference poses: objects are expressed against these, then smoothed in the reference frame. */
+  private refRaw = new Map<string, Pose>()
+  private readonly refSeen = new Map<string, { t: number; raw: Pose; shown: Pose }>()
   private readonly refFilters = new Map<string, { filter: PoseFilter; lastT: number }>()
   private lastT = 0
   private estimated = false
@@ -98,6 +107,9 @@ export class Engine {
 
   step(frame: DetectionFrame): readonly TangibleEvent[] {
     this.out = []
+    // Trust boundary: never let a malformed frame or detection reach the maths (one NaN would poison the filters).
+    if (!validFrame(frame)) return this.out
+    frame = { ...frame, markers: frame.markers.filter(validDetection) }
     const t = frame.t
     this.lastT = t
     this.estimated = frame.intrinsics.source === "estimated"
@@ -117,14 +129,24 @@ export class Engine {
     }
 
     this.refCam = new Map()
+    this.refRaw = new Map()
     for (const id of this.registry.references.keys()) {
       const list = refObs.get(id)
-      if (list) this.refCam.set(id, this.smoothReference(id, fusePoses(list.map((o) => ({ pose: ownerPoseFromMarker(o), weight: o.weight }))), t))
+      if (list) {
+        const raw = fusePoses(list.map((o) => ({ pose: ownerPoseFromMarker(o), weight: o.weight })))
+        this.refRaw.set(id, raw)
+        this.refCam.set(id, this.smoothReference(id, raw, t))
+        this.refSeen.set(id, { t, raw, shown: this.refCam.get(id)! })
+      } else if (this.camera.mobility === "fixed") {
+        // A fixed camera does not move: a reference briefly hidden (a hand passing over it) is still where it was.
+        const seen = this.refSeen.get(id)
+        if (seen && t - seen.t <= this.th.continuity.reappearMs) { this.refRaw.set(id, seen.raw); this.refCam.set(id, seen.shown) }
+      }
     }
     this.frameId = this.refCam.size > 0 ? (this.refCam.keys().next().value as string) : CAMERA
     this.absolute = this.frameId !== CAMERA || this.camera.mobility === "fixed"
 
-    for (const id of this.registry.objects.keys()) this.updateObject(id, objObs.get(id), t, frame.intrinsics)
+    for (const id of this.registry.objects.keys()) this.updateObject(id, objObs.get(id), t)
     this.updateRelations(t)
     this.updateFocusAmbiguity(t)
     return this.out
@@ -224,7 +246,7 @@ export class Engine {
     this.emit("unfocus", t, tr.conf, { object: id })
   }
 
-  private updateObject(id: string, obs: MarkerObservation[] | undefined, t: number, k: Intrinsics): void {
+  private updateObject(id: string, obs: MarkerObservation[] | undefined, t: number): void {
     const tr = this.tracks.get(id)!
     const seen = obs !== undefined && obs.length > 0
     tr.history.push(seen)
@@ -248,9 +270,11 @@ export class Engine {
     const largest = obs.reduce((b, o) => (o.sizeFrac > b.sizeFrac ? o : b))
     const ambiguity = Math.min(...obs.map((o) => o.ambiguity))
     tr.poses.clear()
-    const rawFrame = this.frameId === CAMERA ? rawCam : pose.compose(pose.invert(this.refCam.get(this.frameId)!), rawCam)
+    // Compose raw with raw: combining a smoothed (lagging) reference with a raw object turns camera motion into
+    // a fake object displacement. Each frame's pose is smoothed afterwards, in its own frame.
+    const rawFrame = this.frameId === CAMERA ? rawCam : pose.compose(pose.invert(this.refRaw.get(this.frameId)!), rawCam)
     tr.poses.set(CAMERA, this.smooth(tr, CAMERA, rawCam, t))
-    for (const [rid, rc] of this.refCam) tr.poses.set(rid, this.smooth(tr, rid, pose.compose(pose.invert(rc), rawCam), t))
+    for (const [rid, rc] of this.refRaw) tr.poses.set(rid, this.smooth(tr, rid, pose.compose(pose.invert(rc), rawCam), t))
     const framePose = tr.poses.get(this.frameId)!
     const ev: Evidence = {
       cosGrazing: dominant.cosGrazing, sidePx: dominant.sidePx, blur: dominant.blur, ambiguity,
@@ -269,10 +293,10 @@ export class Engine {
       if (count < this.th.appear.minFrames) return
       if (!this.gate("appear", id, conf, 0, t)) return
       tr.present = true
-      this.rebase(tr, framePose, t)
+      this.rebase(tr, framePose)
       tr.frame = this.frameId
       const lost = tr.lost
-      if (lost && lost.frame === this.frameId && t - lost.t <= this.th.continuity.reappearMs) {
+      if (lost && lost.frame === this.frameId && !this.unstableFrame() && t - lost.t <= this.th.continuity.reappearMs) {
         // Keep the pre-loss orientation as the rotation baseline: a turn made while hidden still counts.
         // Only when the same face is visible (a flip is reported by faceChanged instead).
         const sameFace = !lost.face || lost.face === this.dominantFace(id, obs)
@@ -283,21 +307,21 @@ export class Engine {
 
     // Stability and frame changes (R5.3: no spurious motion when the frame changes).
     if (tr.frame !== this.frameId || !tr.lastFramePose) {
-      this.rebase(tr, framePose, t)
+      this.rebase(tr, framePose)
       tr.frame = this.frameId
     }
     tr.lastFramePose = framePose
     const stable = this.isStable(tr, framePose, t)
 
-    this.detectFocus(id, tr, largest, conf, 0, t, k)
+    this.detectFocus(id, tr, largest, conf, 0, t)
     queueLostClear(tr)
     this.detectMotion(id, tr, framePose, stable, conf, confRot, ambiguity, t)
     this.detectFace(id, tr, obs, conf, 0, t)
     this.detectMemberships(id, tr, conf, 0, t)
   }
 
-  private rebase(tr: Track, p: Pose, t: number): void {
-    void t
+  private rebase(tr: Track, p: Pose): void {
+    tr.stepRot = null // orientations from another frame are not comparable
     tr.baseline = { pos: p.position, rot: p.rotation, incl: this.inclination(p) }
     tr.recent = []
     tr.lastFramePose = p
@@ -313,6 +337,9 @@ export class Engine {
     return tr.recent.every((r) => vec3.distance(r.pos, p.position) <= s.radius && quat.angle(quat.mul(quat.conjugate(r.rot), p.rotation)) <= maxRot)
   }
 
+  /** Poses are in the frame of a camera that may have moved: absolute orientation changes are not observable. */
+  private unstableFrame(): boolean { return this.frameId === CAMERA && this.camera.mobility === "mobile" }
+
   private up(): { readonly dir: Vec3; readonly relativeTo: "reference" | "gravity" } | null {
     if (this.frameId !== CAMERA) return { dir: [0, 0, 1], relativeTo: "reference" }
     if (this.gravity) return { dir: vec3.scale(vec3.normalize(this.gravity), -1), relativeTo: "gravity" }
@@ -327,8 +354,7 @@ export class Engine {
     return Math.acos(Math.min(1, Math.max(-1, vec3.dot(z, up.dir)))) * RAD
   }
 
-  private detectFocus(id: string, tr: Track, m: MarkerObservation, conf: number, amb: number, t: number, k: Intrinsics): void {
-    void k
+  private detectFocus(id: string, tr: Track, m: MarkerObservation, conf: number, amb: number, t: number): void {
     const f = this.th.focus
     const inZone = m.centre[0] >= f.zone.x[0] && m.centre[0] <= f.zone.x[1] && m.centre[1] >= f.zone.y[0] && m.centre[1] <= f.zone.y[1]
     const cond = m.sizeFrac >= f.minSize && inZone
@@ -382,11 +408,13 @@ export class Engine {
     }
     if (this.th.rotated.mode === "settled") {
       const { rel, twistDeg } = twistOf(tr.baseline!.rot)
-      const ang = quat.angle(rel) * RAD
+      // With a moving camera and no reference, a change of the object's tilt in the camera frame is
+      // indistinguishable from the head turning. Only the twist about the object's own axis is reported.
+      const ang = this.unstableFrame() ? Math.abs(twistDeg) : quat.angle(rel) * RAD
       if (ang > this.th.rotated.angleDeg && this.gate("rotated", id, confRot, amb, t)) {
         const s = Math.hypot(rel[0], rel[1], rel[2])
-        const axis: Vec3 = s < 1e-9 ? [0, 0, 1] : [rel[0] / s, rel[1] / s, rel[2] / s]
-        const sign = rel[3] < 0 ? -1 : 1
+        const axis: Vec3 = this.unstableFrame() ? [0, 0, Math.sign(twistDeg) || 1] : s < 1e-9 ? [0, 0, 1] : [rel[0] / s, rel[1] / s, rel[2] / s]
+        const sign = this.unstableFrame() ? 1 : rel[3] < 0 ? -1 : 1
         this.emit("rotated", t, confRot, { object: id, angleDeg: ang, axis: vec3.scale(axis, sign), twistDeg, frame: this.frameId })
         tr.baseline = { ...tr.baseline!, rot: p.rotation }
       }

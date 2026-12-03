@@ -24,3 +24,11 @@ description: Known traps for marker pose, frames, OpenCV.js and Three.js. Use wh
 - **Synthetic scenes are too clean.** Run important scenes with `realism` (hand occlusion while turning fast, motion-blur dropouts). The ghost harness does it for every ghost case. `realismAllows` may only list events that become physically true (a real `disappear`), never a core error.
 - **Distances are app configuration.** `near`/`apart` defaults suit objects a few centimetres apart; tune them in the app's thresholds (the card game uses 12 / 16 cm).
 - **AWS relay.** New accounts allow 10 concurrent Lambda executions: trickled ICE (dozens of messages) gets "Internal server error". Send candidates inside one offer and one answer. One Lambda call per message means messages can arrive out of order, and GSI reads are eventually consistent: key tables by the lookup you need and read with `ConsistentRead`.
+
+## Lessons from the external review
+- **Moving camera, no reference: absolute orientation is not observable.** Turning the head changes an object's tilt in the camera frame exactly like turning the object. In that case `rotated` only reports the twist about the object's own axis.
+- **Never compose a smoothed pose with a raw one.** The smoothing lag turns camera motion into fake object motion. Compose raw with raw, then smooth in the target frame.
+- **A fixed camera keeps a briefly hidden reference** (`continuity.reappearMs`); otherwise a hand passing over it resets every baseline and blocks `moved`.
+- **Validate at the port.** Frames with non-finite intrinsics are dropped, and so are detections with non-finite corners.
+- **Planar ambiguity: continuity first, then self-correction.** Keep the solution closest to the previous pose; switch only when the other one fits clearly better for 6 frames in a row. Picking the lowest error alone chooses the mirror about 7 % of the time at 18° of tilt.
+- **Test the tests.** Each protection above has a test in `robustness.test.ts` that fails when the protection is removed.

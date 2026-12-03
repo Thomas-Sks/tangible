@@ -24,7 +24,7 @@ export interface MarkerObservation {
   readonly weight: number
 }
 
-interface History { pose: Pose; t: number }
+interface History { pose: Pose; t: number; better: number }
 
 /** Chooses, per marker, between the two planar pose candidates using continuity over time. */
 export class MarkerObserver {
@@ -33,6 +33,9 @@ export class MarkerObserver {
 
   reset(): void { this.history.clear() }
 
+  /** Seed the pose history of a marker (tests, or a restored session). */
+  prime(id: number, p: Pose, t: number): void { this.history.set(id, { pose: p, t, better: 0 }) }
+
   observe(det: MarkerDetection, ref: MarkerRef, k: Intrinsics, t: number): MarkerObservation | null {
     const cands = markerPoseCandidates(det.corners, ref.size, k)
     if (cands.length === 0) return null
@@ -40,12 +43,16 @@ export class MarkerObserver {
     const usePrev = prev !== undefined && t - prev.t <= this.historyMs && t >= prev.t
     let best: PoseCandidate = cands[0]!
     if (usePrev && cands.length > 1) {
-      let bestCost = Number.POSITIVE_INFINITY
-      for (const c of cands) {
-        const deg = (quat.angle(quat.mul(quat.conjugate(prev.pose.rotation), c.pose.rotation)) * 180) / Math.PI
-        const cost = c.error + this.continuityPxPerDeg * deg
-        if (cost < bestCost) { bestCost = cost; best = c }
-      }
+      // Keep the solution closest to the previous pose (continuity), so noise cannot flip between the two.
+      const dist = (c: PoseCandidate) => quat.angle(quat.mul(quat.conjugate(prev.pose.rotation), c.pose.rotation))
+      const [x, y] = cands as [PoseCandidate, PoseCandidate]
+      const near = dist(x) <= dist(y) ? x : y
+      const other = near === x ? y : x
+      best = near
+      // ...but if the other solution keeps fitting clearly better, the history was wrong: switch to it.
+      const clearlyBetter = other.error < near.error * 0.5 && near.error - other.error > this.continuityPxPerDeg * 3
+      prev.better = clearlyBetter ? prev.better + 1 : 0
+      if (prev.better >= 6) { best = other; prev.better = 0 }
     }
     let ambiguity = 0
     if (cands.length > 1) {
@@ -56,7 +63,7 @@ export class MarkerObserver {
       const deg = (between * 180) / Math.PI
       ambiguity = ratio * Math.min(1, Math.max(0, (deg - 5) / 25))
     }
-    this.history.set(det.id, { pose: best.pose, t })
+    this.history.set(det.id, { pose: best.pose, t, better: prev && usePrev ? prev.better : 0 })
     const ray = vec3.normalize(best.pose.position)
     const normal = quat.rotate(best.pose.rotation, [0, 0, 1])
     const cosGrazing = Math.max(0, -vec3.dot(normal, ray))
