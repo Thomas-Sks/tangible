@@ -73,7 +73,7 @@ button.big { font: 400 1.9rem/1 "Creepster", system-ui, sans-serif; letter-spaci
 .score { font: 400 3rem/1 "Creepster", system-ui, sans-serif; }
 
 .hud { position: absolute; inset: 0; pointer-events: none; }
-.corner { position: absolute; top: 2vh; width: min(30rem, 42vw); padding: 0.7rem 0.9rem; border-radius: 14px; background: rgba(18, 10, 34, 0.82); border: 2px solid currentColor; }
+.corner { position: absolute; top: 2vh; width: min(24rem, 36vw); padding: 0.7rem 0.9rem; border-radius: 14px; background: rgba(18, 10, 34, 0.82); border: 2px solid currentColor; }
 .corner.p1 { left: 2vw; } .corner.p2 { right: 2vw; text-align: right; }
 .corner .who { font-weight: 700; display: flex; justify-content: space-between; gap: 0.5rem; }
 .corner.p2 .who { flex-direction: row-reverse; }
@@ -126,3 +126,21 @@ body.phone video { width: min(92vw, 30rem); aspect-ratio: 16 / 9; background: #0
 .pair { display: flex; gap: 1.2rem; align-items: center; background: rgba(29, 16, 54, 0.92); border: 2px solid var(--ghost); border-radius: 16px; padding: 1rem 1.2rem; text-align: left; }
 .pair img { width: 180px; height: 180px; border-radius: 8px; background: #fff; padding: 6px; }
 .pair code { font-size: 1.4rem; letter-spacing: 0.15em; color: var(--pumpkin); }
+
+body.phone video.mirrored { transform: scaleX(-1); }
+/* Portrait camera image: keep it centred and as tall as the screen allows. */
+body[data-orientation="portrait"] .stage { width: min(100vw, calc(100vh * var(--aspect-n, 0.5625))); }
+
+/* Ambience over the camera image */
+.ambience { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ambience .moon { position: absolute; top: 4%; right: 6%; width: 9%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 40% 40%, #fff8dc, #f1d98f 55%, rgba(241, 217, 143, 0) 72%); box-shadow: 0 0 60px 20px rgba(255, 236, 170, 0.25); opacity: 0.85; }
+.ambience .fog { position: absolute; left: -50%; width: 200%; height: 38%; bottom: -8%; background: radial-gradient(ellipse at 20% 60%, rgba(200, 190, 255, 0.22), transparent 55%), radial-gradient(ellipse at 60% 70%, rgba(180, 160, 255, 0.18), transparent 50%), radial-gradient(ellipse at 85% 55%, rgba(220, 210, 255, 0.2), transparent 50%); filter: blur(6px); animation: fog 28s linear infinite; }
+.ambience .fog.two { bottom: auto; top: -10%; height: 25%; opacity: 0.6; animation-duration: 40s; animation-direction: reverse; }
+@keyframes fog { from { transform: translateX(0); } to { transform: translateX(25%); } }
+.ambience .bat { position: absolute; font-size: clamp(14px, 2.2vw, 30px); filter: drop-shadow(0 0 4px #000); animation: bat 14s linear infinite; opacity: 0.85; }
+.ambience .bat:nth-child(4) { top: 12%; animation-delay: 0s; }
+.ambience .bat:nth-child(5) { top: 22%; animation-delay: -5s; animation-duration: 18s; font-size: clamp(10px, 1.5vw, 20px); }
+.ambience .bat:nth-child(6) { top: 8%; animation-delay: -9s; animation-duration: 11s; }
+@keyframes bat { 0% { left: -6%; transform: translateY(0) scaleX(1); } 25% { transform: translateY(-14px); } 50% { transform: translateY(8px); } 75% { transform: translateY(-10px); } 100% { left: 106%; transform: translateY(0); } }
+.ambience .vines { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(18,10,34,0.9), transparent 9%, transparent 91%, rgba(18,10,34,0.9)); }
+@media (prefers-reduced-motion: reduce) { .ambience .bat { display: none; } }

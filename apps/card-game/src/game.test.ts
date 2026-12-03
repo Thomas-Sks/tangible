@@ -20,10 +20,10 @@ describe("flow", () => {
     const r = await play(table("title-one", 2500, { [P1]: card([{ t: 0, x: -0.15 }]) }))
     expect(r.state.phase).toBe("title")
   })
-  it("turning a card selects next then previous monster; flipping locks; both locked starts the countdown", async () => {
+  it("turning a card a quarter turn selects next, back a quarter turn selects previous; flipping locks; both locked starts the countdown", async () => {
     const r = await play(table("select", 7000, {
-      [P1]: card([{ t: 0, x: -0.15 }, { t: 800, x: -0.15 }, { t: 1300, x: -0.15, spinDeg: 40 }, { t: 2500, x: -0.15, spinDeg: 40 }, { t: 3000, x: -0.15, spinDeg: -10 },
-        { t: 4000, x: -0.15, spinDeg: -10 }, { t: 4300, x: -0.15, flip: "mid" }, { t: 4600, x: -0.15, flip: "back" }]),
+      [P1]: card([{ t: 0, x: -0.15 }, { t: 800, x: -0.15 }, { t: 1300, x: -0.15, spinDeg: 90 }, { t: 2500, x: -0.15, spinDeg: 90 }, { t: 3000, x: -0.15, spinDeg: 0 },
+        { t: 4000, x: -0.15, spinDeg: 0 }, { t: 4300, x: -0.15, flip: "mid" }, { t: 4600, x: -0.15, flip: "back" }]),
       [P2]: card([{ t: 0, x: 0.15 }, { t: 4800, x: 0.15 }, { t: 5100, x: 0.15, flip: "mid" }, { t: 5400, x: 0.15, flip: "back" }]),
     }), initialState({ phase: "select" }))
     const selects = r.effects.filter((e) => e.type === "select")
@@ -52,13 +52,29 @@ describe("real-world flips (card hidden by the hand while turning)", () => {
 })
 
 describe("real-world spins and pushes", () => {
-  it("a slow hand turn with the card covered half the time still steps the monster every 35°", async () => {
-    // 80° counter-clockwise over 2 s while the hand hides the card every other 100 ms.
+  it("a quarter turn works with an oblique camera (phone held at an angle)", async () => {
+    const scene = table("oblique", 4000, {
+      [P1]: card([{ t: 0, x: -0.12 }, { t: 1000, x: -0.12 }, { t: 2000, x: -0.12, spinDeg: 90 }]),
+      [P2]: card([{ t: 0, x: 0.12 }]),
+    })
+    const r = await play({ ...scene, cameraPath: [{ t: 0, eye: [0, -0.4, 0.35], target: [0, 0, 0], up: [0, 0, 1] }] }, initialState({ phase: "select" }))
+    expect(r.effects.filter((e) => e.type === "select").map((e) => (e as { monster: number }).monster)).toEqual([1])
+  })
+  it("small wobbles (±30°) never change the monster", async () => {
+    const r = await play(table("wobble", 5000, {
+      [P1]: card([{ t: 0, x: -0.15 }, { t: 1000, x: -0.15, spinDeg: 30 }, { t: 2000, x: -0.15, spinDeg: -30 }, { t: 3000, x: -0.15, spinDeg: 30 }, { t: 4000, x: -0.15 }]),
+      [P2]: card([{ t: 0, x: 0.15 }]),
+    }), initialState({ phase: "select" }))
+    expect(r.effects.filter((e) => e.type === "select")).toEqual([])
+  })
+
+  it("a slow hand turn with the card covered half the time still steps the monster every quarter turn", async () => {
+    // 180° counter-clockwise over 2 s while the hand hides the card every other 100 ms.
     const hidden: Array<[number, number]> = [[0, 1000]]
     for (let t = 1000; t < 3000; t += 200) hidden.push([t, t + 100])
     hidden.push([3000, 5000])
     const r = await play(table("hand-turn", 5000, {
-      [P1]: card([{ t: 0, x: -0.15 }, { t: 1000, x: -0.15 }, { t: 3000, x: -0.15, spinDeg: 80 }], hidden),
+      [P1]: card([{ t: 0, x: -0.15 }, { t: 1000, x: -0.15 }, { t: 3000, x: -0.15, spinDeg: 180 }], hidden),
       [P2]: card([{ t: 0, x: 0.15 }]),
     }), initialState({ phase: "select" }))
     expect(r.effects.filter((e) => e.type === "select").map((e) => (e as { monster: number }).monster)).toEqual([1, 2])

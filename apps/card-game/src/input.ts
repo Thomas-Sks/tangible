@@ -21,13 +21,13 @@ export class InputInterpreter {
   private readonly windowMs: number
   private readonly stepRad: number
   /** Per card: heading where the last spin step happened, face it was measured on, last time seen. */
-  private readonly spin: Array<{ anchor: number | null; face: string | null; seenT: number }> = [
-    { anchor: null, face: null, seenT: Number.NEGATIVE_INFINITY }, { anchor: null, face: null, seenT: Number.NEGATIVE_INFINITY },
+  private readonly spin: Array<{ anchor: readonly [number, number, number, number] | null; face: string | null; seenT: number; twist: number }> = [
+    { anchor: null, face: null, seenT: Number.NEGATIVE_INFINITY, twist: 0 }, { anchor: null, face: null, seenT: Number.NEGATIVE_INFINITY, twist: 0 },
   ]
   constructor(opts: InputOptions = {}) {
     this.approach = opts.approachSpeed ?? 0.05
     this.windowMs = opts.windowMs ?? 300
-    this.stepRad = ((opts.spinStepDeg ?? 35) * Math.PI) / 180
+    this.stepRad = ((opts.spinStepDeg ?? 90) * Math.PI) / 180
   }
 
   onSnapshot(s: PoseSnapshot): GameInput[] {
@@ -47,25 +47,29 @@ export class InputInterpreter {
   }
 
   /**
-   * Selection spins come from the card's heading in the image, read on every frame, rather than from the core's
-   * `rotated` event: a hand turning a card covers it and never holds it still, so `rotated` (which waits for
-   * stability) fires late or not at all. The heading of a flat card is not affected by the planar tilt ambiguity.
+   * Selection spins: twist of the card about its own normal since the last step, read on every frame.
+   * Independent of the camera angle (top-down or oblique). Not the core's `rotated` event, which waits for the
+   * card to be still and so fires late while a hand is turning it. A step happens at 75 % of `spinStepDeg`
+   * (default 90°), so a natural quarter turn always counts.
    */
   private spinFrom(p: Player, q: readonly [number, number, number, number], face: string | null, t: number): GameInput[] {
     const st = this.spin[p]!
-    const normal = quat.rotate(q, [0, 0, 1])
-    // Only a card lying roughly face-on to the camera has a meaningful heading (not mid-flip).
-    if (Math.abs(normal[2]) < 0.6) { st.anchor = null; return [] }
-    const x = quat.rotate(q, [1, 0, 0])
-    const heading = Math.atan2(x[1], x[0])
-    if (st.anchor === null || st.face !== face || t - st.seenT > 1500) { st.anchor = heading; st.face = face; st.seenT = t; return [] }
+    if (st.anchor === null || st.face !== face || t - st.seenT > 1500) { st.anchor = q; st.face = face; st.seenT = t; st.twist = 0; return [] }
     st.seenT = t
-    const d = Math.atan2(Math.sin(heading - st.anchor), Math.cos(heading - st.anchor))
-    if (Math.abs(d) < this.stepRad) return []
-    st.anchor += Math.sign(d) * this.stepRad
-    // Image y points down, so a decreasing heading is a counter-clockwise turn on screen: "next".
-    return [{ type: "spin", t, player: p, dir: d < 0 ? 1 : -1 }]
+    const rel = quat.mul(quat.conjugate(st.anchor), q)
+    // Swing-twist decomposition: twist angle about the card's z axis.
+    const twist = 2 * Math.atan2(rel[2], rel[3])
+    st.twist = Math.atan2(Math.sin(twist), Math.cos(twist))
+    if (Math.abs(st.twist) < this.stepRad * 0.75) return []
+    const dir = st.twist > 0 ? 1 : -1
+    st.anchor = q
+    st.twist = 0
+    // The card's +z points at the camera, so a positive twist is counter-clockwise as seen by the camera: "next".
+    return [{ type: "spin", t, player: p, dir }]
   }
+
+  /** Current twist since the last step, degrees (debug display). */
+  twistDeg(p: Player): number { return (this.spin[p]!.twist * 180) / Math.PI }
 
   onEvent(e: TangibleEvent): GameInput[] {
     switch (e.name) {

@@ -20,6 +20,8 @@ export interface BrowserCameraOptions {
    * a canvas capture or a video file. Called on start().
    */
   readonly stream?: () => Promise<MediaStream>
+  /** Called when the video size changes (for example a phone turned from portrait to landscape). */
+  readonly onResize?: (k: Intrinsics) => void
   /** Called with detection timing, for devtools. */
   readonly onStats?: (s: { readonly detectMs: number; readonly fps: number }) => void
 }
@@ -55,6 +57,7 @@ export function browserCamera(opts: BrowserCameraOptions = {}): BrowserCamera {
 
   const loop = () => {
     if (!running) return
+    if (k && video.videoWidth && video.videoHeight && (video.videoWidth !== k.width || video.videoHeight !== k.height)) setSize()
     if (!inFlight && video.readyState >= 2 && worker && k && ctx) {
       const w = video.videoWidth, h = video.videoHeight
       ctx.drawImage(video, 0, 0, w, h)
@@ -66,6 +69,21 @@ export function browserCamera(opts: BrowserCameraOptions = {}): BrowserCamera {
     const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
     if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop)
     else requestAnimationFrame(loop)
+  }
+
+  /** (Re)compute intrinsics and the capture canvas for the current video size. */
+  function setSize() {
+    const w = video.videoWidth, h = video.videoHeight
+    if (opts.intrinsics && opts.intrinsics.width === w && opts.intrinsics.height === h) k = opts.intrinsics
+    else {
+      // The field of view belongs to the long side of the sensor, whatever the orientation.
+      const est = intrinsicsFromFov(Math.max(w, h), Math.min(w, h), opts.hfovDeg ?? 65)
+      k = { ...est, width: w, height: h, cx: w / 2, cy: h / 2 }
+    }
+    canvas = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h })
+    ctx = canvas.getContext("2d", { willReadFrequently: true }) as typeof ctx
+    inFlight = null
+    opts.onResize?.(k)
   }
 
   return {
@@ -87,10 +105,7 @@ export function browserCamera(opts: BrowserCameraOptions = {}): BrowserCamera {
       await video.play()
       // A remote stream may need a moment before its first frame gives the size.
       for (let i = 0; i < 100 && (!video.videoWidth || !video.videoHeight); i++) await new Promise((r) => setTimeout(r, 50))
-      const w = video.videoWidth, h = video.videoHeight
-      k = opts.intrinsics && opts.intrinsics.width === w && opts.intrinsics.height === h ? opts.intrinsics : intrinsicsFromFov(w, h, opts.hfovDeg ?? 65)
-      canvas = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h })
-      ctx = canvas.getContext("2d", { willReadFrequently: true }) as typeof ctx
+      setSize()
       worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })
       await new Promise<void>((resolve, reject) => {
         worker!.onmessage = (ev: MessageEvent<FromWorker>) => {

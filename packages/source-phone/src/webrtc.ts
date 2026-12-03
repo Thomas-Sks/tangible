@@ -49,8 +49,12 @@ function wire(pc: RTCPeerConnection, sig: Promise<Signaling>, onStatus?: (s: Lin
  * Screen side: wait for a phone to join the room and return its video stream.
  * Resolves once the first video track arrives.
  */
-export function receivePhoneStream(o: LinkOptions): { stream: Promise<MediaStream>; close(): void } {
+/** What the phone reports about its camera, over a WebRTC data channel (no relay traffic). */
+export interface PhoneInfo { readonly facing: "environment" | "user" }
+
+export function receivePhoneStream(o: LinkOptions & { readonly onInfo?: (i: PhoneInfo) => void }): { stream: Promise<MediaStream>; close(): void } {
   const pc = new RTCPeerConnection(ICE)
+  pc.ondatachannel = (e) => { e.channel.onmessage = (m) => { try { o.onInfo?.(JSON.parse(String(m.data)) as PhoneInfo) } catch { /* ignore */ } } }
   pc.addTransceiver("video", { direction: "recvonly" })
   let resolveStream!: (s: MediaStream) => void
   const stream = new Promise<MediaStream>((r) => { resolveStream = r })
@@ -77,8 +81,11 @@ export function receivePhoneStream(o: LinkOptions): { stream: Promise<MediaStrea
 }
 
 /** Phone side: send the camera stream to the screen waiting in the room. */
-export function sendPhoneStream(o: LinkOptions & { readonly stream: MediaStream; readonly maxBitrate?: number }): { close(): void } {
+export function sendPhoneStream(o: LinkOptions & { readonly stream: MediaStream; readonly maxBitrate?: number; readonly info?: PhoneInfo }): { close(): void; setInfo(i: PhoneInfo): void; replaceStream(s: MediaStream): Promise<void> } {
   const pc = new RTCPeerConnection(ICE)
+  const meta = pc.createDataChannel("meta")
+  let info = o.info ?? { facing: "environment" }
+  meta.onopen = () => meta.send(JSON.stringify(info))
   for (const track of o.stream.getVideoTracks()) {
     track.contentHint = "detail" // keep marker edges sharp rather than smooth motion
     const sender = pc.addTrack(track, o.stream)
@@ -104,5 +111,14 @@ export function sendPhoneStream(o: LinkOptions & { readonly stream: MediaStream;
   })
   link = wire(pc, sig, o.onStatus)
   sig.catch(() => o.onStatus?.("failed"))
-  return { close: () => { pc.close(); void sig.then((s) => s.close()) } }
+  return {
+    close: () => { pc.close(); void sig.then((s) => s.close()) },
+    setInfo: (i) => { info = i; if (meta.readyState === "open") meta.send(JSON.stringify(i)) },
+    replaceStream: async (s) => {
+      const track = s.getVideoTracks()[0]
+      if (!track) return
+      track.contentHint = "detail"
+      await pc.getSenders().find((x) => x.track?.kind === "video")?.replaceTrack(track)
+    },
+  }
 }

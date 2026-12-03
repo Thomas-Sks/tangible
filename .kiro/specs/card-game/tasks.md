@@ -14,4 +14,5 @@ Test-first: replay scenes before game code.
 - [x] 10. Fake-camera Playwright smoke test
 - [ ] 11. Two-player playtest; tune numbers in `monsters.ts` and thresholds in the app config only
 
+- [x] 13. Quarter-turn selection (twist about the card normal), orientation-aware display, front-camera mirroring, 1.35x monsters, graveyard props and ambience
 - [x] 12. Monsters lean 60° toward the viewer and turn three-quarters to the opponent (a top-down camera only showed their heads)

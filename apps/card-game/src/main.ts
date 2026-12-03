@@ -1,7 +1,7 @@
 // Composition root: camera -> Tangible core -> input interpreter -> game reducer -> Three.js stage, HUD and sound.
 import "@fontsource/creepster"
 import "./style.css"
-import { EVENT_NAMES, createTangible, vec3, type DetectionFrame, type DetectionInput, type Pose, type PoseSnapshot, type TangibleEvent } from "@tangible/core"
+import { EVENT_NAMES, createTangible, vec3, type Intrinsics, type DetectionFrame, type DetectionInput, type Pose, type PoseSnapshot, type TangibleEvent } from "@tangible/core"
 import { toJsonl, type Fixture } from "@tangible/core/testing"
 import { browserCamera, systemClock } from "@tangible/source-browser"
 import { CARD_OBJECT_ID, PLAYERS, cameraConfig, cardDataSchema, cardRegistry, coreThresholds, type Player } from "./cards.js"
@@ -98,7 +98,7 @@ async function start(remote?: () => Promise<MediaStream>): Promise<void> {
   sfx.unlock()
   $("start-error").textContent = ""
   try {
-    const camera = browserCamera({ video, width: 1280, height: 720, onStats: (st) => { stats = st }, ...(remote ? { stream: remote } : {}) })
+    const camera = browserCamera({ video, width: 1280, height: 720, onStats: (st) => { stats = st }, onResize: applySize, ...(remote ? { stream: remote } : {}) })
     // Pass-through so a session can be recorded (R key) and replayed later without a camera.
     const source: DetectionInput = {
       subscribe: (cb) => camera.subscribe((f: DetectionFrame) => {
@@ -111,7 +111,7 @@ async function start(remote?: () => Promise<MediaStream>): Promise<void> {
       registry: cardRegistry, registryOptions: { dataSchema: cardDataSchema }, camera: cameraConfig, thresholds: coreThresholds,
       source, clock: systemClock(), autoStart: false,
     })
-    connect(t, new InputInterpreter(), send)
+    connect(t, interpreter, send)
     for (const n of EVENT_NAMES) t.on(n, (e) => {
       const ev = e as TangibleEvent
       recentEvents.unshift(`${(ev.t / 1000).toFixed(1)}s ${ev.name} ${"object" in ev ? ev.object : "a" in ev ? `${ev.a}/${ev.b}` : ""} ${Math.round(ev.confidence * 100)}%`)
@@ -127,11 +127,7 @@ async function start(remote?: () => Promise<MediaStream>): Promise<void> {
     })
     recordHeader = () => ({ type: "header", version: 1, name: `monster-mash-${new Date().toISOString().replace(/[:.]/g, "-")}`, intrinsics: camera.intrinsics()!, camera: cameraConfig })
     await t.start()
-    const k = camera.intrinsics()!
-    stageEl.style.setProperty("--aspect", `${k.width} / ${k.height}`)
-    stageEl.style.setProperty("--aspect-n", String(k.width / k.height))
-    stage.setIntrinsics(k)
-    resize()
+    applySize(camera.intrinsics()!)
     hud.showScreen("screen-title")
     requestAnimationFrame(loop)
   } catch (err) {
@@ -140,11 +136,21 @@ async function start(remote?: () => Promise<MediaStream>): Promise<void> {
   }
 }
 
+/** Fit the stage to the camera image, portrait or landscape, and keep the 3D camera in sync. */
+function applySize(k: Intrinsics): void {
+  stageEl.style.setProperty("--aspect", `${k.width} / ${k.height}`)
+  stageEl.style.setProperty("--aspect-n", String(k.width / k.height))
+  document.body.dataset.orientation = k.height > k.width ? "portrait" : "landscape"
+  stage.setIntrinsics(k)
+  requestAnimationFrame(resize)
+}
+
 function resize(): void {
   const r = stageEl.getBoundingClientRect()
   stage.resize(Math.round(r.width), Math.round(r.height))
 }
 
+const interpreter = new InputInterpreter()
 let recordHeader: (() => Fixture["header"]) | null = null
 
 function toggleRecording(): void {
@@ -171,7 +177,7 @@ function renderDebug(): void {
   const a = objs[0]?.cameraPose, b = objs[1]?.cameraPose
   const lines = [
     `detection ${stats.fps.toFixed(0)} fps · ${stats.detectMs.toFixed(0)} ms`,
-    ...objs.map((o, p) => `P${p + 1}: ${o?.visible ? "seen" : "LOST"} · face ${o?.face ?? "-"} · ${Math.round((o?.confidence ?? 0) * 100)}%`),
+    ...objs.map((o, p) => `P${p + 1}: ${o?.visible ? "seen" : "LOST"} · face ${o?.face ?? "-"} · ${Math.round((o?.confidence ?? 0) * 100)}% · turn ${interpreter.twistDeg(p as Player).toFixed(0)}° (step at ±68°)`),
     `distance ${a && b ? `${(vec3.distance(a.position, b.position) * 100).toFixed(1)} cm` : "-"} · game near: ${state.near} (strike < ${coreThresholds.near.near * 100} cm, re-arm > ${coreThresholds.near.apart * 100} cm)`,
     `phase ${state.phase}`,
     "", ...recentEvents,
@@ -236,7 +242,11 @@ $("btn-phone").addEventListener("click", async () => {
   $("pair-room").textContent = room
   $<HTMLAnchorElement>("pair-link").href = url
   $("pair").hidden = false
-  const link = receivePhoneStream({ signalingUrl: SIGNALING_URL, room, onStatus: (s) => { $("pair-status").textContent = PAIR_TEXT[s] } })
+  const link = receivePhoneStream({
+    signalingUrl: SIGNALING_URL, room, onStatus: (s) => { $("pair-status").textContent = PAIR_TEXT[s] },
+    // A front (selfie) camera is shown mirrored, like a mirror; detection always uses the raw image.
+    onInfo: (i) => stageEl.classList.toggle("mirrored", i.facing === "user"),
+  })
   ;(window as unknown as { __pairUrl: string }).__pairUrl = url
   await start(() => link.stream)
 })

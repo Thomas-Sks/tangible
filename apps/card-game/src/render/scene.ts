@@ -3,6 +3,10 @@ import type { Intrinsics, Pose, Vec3 } from "@tangible/core"
 import { applyIntrinsics } from "@tangible/three"
 import { MONSTER_BUILDERS, type Action, type MonsterView } from "./monsters.js"
 import { Bursts } from "./effects.js"
+import { Graveyard } from "./decor.js"
+
+/** Monsters are modelled about 7 cm tall; shown larger so they read well on a laptop screen. */
+export const MONSTER_SCALE = 1.35
 
 /** How far monsters lean back toward the viewer, radians. */
 const LEAN = (60 * Math.PI) / 180
@@ -15,7 +19,7 @@ export class Stage {
   readonly renderer: THREE.WebGLRenderer
   readonly camera = new THREE.PerspectiveCamera()
   readonly scene = new THREE.Scene()
-  private readonly slots: Array<{ group: THREE.Group; monster: MonsterView | null; kind: number; target: THREE.Matrix4 | null; seen: number }> = []
+  private readonly slots: Array<{ group: THREE.Group; holder: THREE.Group; decor: Graveyard; monster: MonsterView | null; kind: number; target: THREE.Matrix4 | null; seen: number }> = []
   private readonly bursts = new Bursts()
   private time = 0
 
@@ -33,8 +37,12 @@ export class Stage {
       const group = new THREE.Group()
       group.matrixAutoUpdate = false
       group.visible = false
+      const holder = new THREE.Group()
+      holder.scale.setScalar(MONSTER_SCALE)
+      const decor = new Graveyard(i === 0 ? 0xff7a1a : 0xa26bff)
+      group.add(holder, decor.root)
       this.scene.add(group)
-      this.slots.push({ group, monster: null, kind: -1, target: null, seen: 0 })
+      this.slots.push({ group, holder, decor, monster: null, kind: -1, target: null, seen: 0 })
     }
   }
 
@@ -45,10 +53,10 @@ export class Stage {
   setMonster(player: 0 | 1, kind: number | null): void {
     const s = this.slots[player]!
     if (kind === s.kind) return
-    if (s.monster) s.group.remove(s.monster.root)
+    if (s.monster) s.holder.remove(s.monster.root)
     s.kind = kind ?? -1
     s.monster = kind === null ? null : MONSTER_BUILDERS[kind]!()
-    if (s.monster) { s.group.add(s.monster.root); s.monster.play("summon") }
+    if (s.monster) { s.holder.add(s.monster.root); s.monster.play("summon") }
   }
 
   monster(player: 0 | 1): MonsterView | null { return this.slots[player]!.monster }
@@ -86,14 +94,14 @@ export class Stage {
   burst(player: 0 | 1, color: number): void {
     const s = this.slots[player]!
     if (!s.group.visible || !s.monster) return
-    this.bursts.spawn(new THREE.Vector3(0, s.monster.height * 0.6, 0).applyMatrix4(s.group.matrix), color)
+    this.bursts.spawn(new THREE.Vector3(0, s.monster.height * 0.6 * MONSTER_SCALE, 0).applyMatrix4(s.group.matrix), color)
   }
 
   /** Screen position (px, in canvas CSS pixels) of the point above a monster's head. */
   headScreen(player: 0 | 1): { x: number; y: number } | null {
     const s = this.slots[player]!
     if (!s.group.visible || !s.monster) return null
-    const v = new THREE.Vector3(0, s.monster.height + 0.012, 0).applyMatrix4(s.group.matrix).project(this.camera)
+    const v = new THREE.Vector3(0, s.monster.height * MONSTER_SCALE + 0.012, 0).applyMatrix4(s.group.matrix).project(this.camera)
     const r = this.canvas.getBoundingClientRect()
     return { x: ((v.x + 1) / 2) * r.width, y: ((1 - v.y) / 2) * r.height }
   }
@@ -118,6 +126,7 @@ export class Stage {
         if (s.seen === 0) s.group.visible = false
       }
       s.monster?.update(dt, reducedMotion ? 0 : this.time)
+      s.decor.update(reducedMotion ? 0 : this.time)
     }
     this.bursts.update(dt)
     this.renderer.render(this.scene, this.camera)

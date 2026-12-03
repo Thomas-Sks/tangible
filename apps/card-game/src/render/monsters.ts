@@ -195,7 +195,7 @@ export function wisp(): MonsterView {
   const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.003, 0.0012, 6, 12), eye)
   mouth.position.set(0, H * 0.66, 0.019)
   const m = new Animated(H, 0x7cf9ff, (b, t) => {
-    b.position.y = 0.012 + 0.005 * Math.sin(t * 2.6)
+    b.position.y = 0.004 + 0.004 * Math.sin(t * 2.6)
     b.rotation.z = 0.06 * Math.sin(t * 1.7)
     const p = geo.attributes.position as THREE.BufferAttribute
     for (let i = 0; i < p.count; i++) {
