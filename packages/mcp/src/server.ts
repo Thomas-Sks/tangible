@@ -54,7 +54,7 @@ server.registerTool("synthesize_fixture", {
 server.registerTool("run_replay", {
   title: "Replay a fixture and check expectations",
   description: "Replay a recorded or synthetic session deterministically and check that expected events happen in order and forbidden ones never do.",
-  inputSchema: { fixturePath: z.string(), registryPath: z.string().optional(), registry: z.unknown().optional(), expect: z.array(expectation).optional(), forbid: z.array(expectation).optional(), thresholds: z.unknown().optional() },
+  inputSchema: { fixturePath: z.string(), registryPath: z.string().optional(), registry: z.unknown().optional(), expect: z.array(expectation).optional(), forbid: z.array(expectation).optional(), thresholds: z.unknown().optional(), flushMs: z.number().min(0).max(10000).optional().describe("Clock run after the last frame, ms (default 1000)") },
 }, safe((a) => runReplay(ws, a)))
 
 server.registerTool("scaffold_app", {

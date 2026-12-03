@@ -22,6 +22,8 @@ It creates `apps/<name>` (registry, data schema, handlers, replay test, Vite pag
 Fill `.kiro/specs/<name>/requirements.md` first (EARS), especially the `uncertain` / `ambiguous` behaviour.
 
 ## Step 4: Register objects and print markers
+Tools only write under `apps/`, `fixtures/`, `print/`, `registries/` and `.kiro/specs/`; they never overwrite project files.
+
 For each physical object call `register_object` (`faces` + `cubeSize` for boxes and cubes, one marker per face).
 Use markers of at least 4 cm when the camera is more than 50 cm away. Call `generate_marker_sheet` with the registry;
 print at 100% scale.

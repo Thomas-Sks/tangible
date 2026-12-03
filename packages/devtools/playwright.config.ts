@@ -8,11 +8,11 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 120_000,
   use: {
-    baseURL: "http://localhost:4173",
+    baseURL: "http://localhost:4175",
     channel: "chrome",
     launchOptions: {
       args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${video}`],
     },
   },
-  webServer: { command: "npx vite build && npx vite preview --port 4173 --strictPort", url: "http://localhost:4173", timeout: 120_000, reuseExistingServer: false },
+  webServer: { command: "npx vite build && npx vite preview --port 4175 --strictPort --bypass-lock", url: "http://localhost:4175", timeout: 120_000, reuseExistingServer: false },
 })

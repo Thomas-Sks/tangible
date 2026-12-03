@@ -48,7 +48,9 @@ function logEvent(e: TangibleEvent) {
   const who = "object" in rest ? rest.object : "a" in rest ? `${rest.a} ↔ ${rest.b}` : "objects" in rest ? rest.objects.join(", ") : ""
   const extra = Object.entries(rest).filter(([k]) => !["object", "a", "b", "objects"].includes(k))
     .map(([k, v]) => `${k}=${typeof v === "number" ? v.toFixed(2) : Array.isArray(v) ? v.map((x) => (typeof x === "number" ? x.toFixed(2) : x)).join(",") : v}`).join(" ")
-  li.innerHTML = `<span class="t">${(t / 1000).toFixed(2)}s</span> <span class="${name === "uncertain" || name === "ambiguous" ? "u" : "n"}">${name}</span> ${who} <span class="t">${Math.round(confidence * 100)}% ${extra}</span>`
+  // Build with text nodes only: object ids come from the registry, which can come from the URL (no HTML injection).
+  const span = (cls: string, text: string) => Object.assign(document.createElement("span"), { className: cls, textContent: text })
+  li.append(span("t", `${(t / 1000).toFixed(2)}s`), " ", span(name === "uncertain" || name === "ambiguous" ? "u" : "n", name), ` ${who} `, span("t", `${Math.round(confidence * 100)}% ${extra}`))
   log.prepend(li)
   while (log.children.length > 60) log.lastChild!.remove()
 }

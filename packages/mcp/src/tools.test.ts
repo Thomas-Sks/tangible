@@ -13,6 +13,22 @@ describe("MCP tools", () => {
     expect(() => ws.path("../etc/passwd")).toThrow(/outside the workspace/)
   })
 
+  it("never lets a tool overwrite project files, sources or git config", () => {
+    expect(() => ws.write("package.json", "{}")).toThrow(/may only write under/)
+    expect(() => ws.write(".git/config", "x")).toThrow(/may only write under/)
+    expect(() => ws.write("packages/core/src/index.ts", "x")).toThrow(/may only write under/)
+    expect(() => ws.write("apps/x/.git/config", "x")).toThrow(/Refusing/)
+    ws.write("apps/existing/package.json", "{}", { create: true })
+    expect(() => ws.write("apps/existing/package.json", "{}", { create: true })).toThrow(/Refusing to overwrite/)
+    expect(() => registerObject(ws, { registryPath: "package.json", id: "x", markerSize: 0.05 })).toThrow()
+    expect(() => generateMarkerSheet(ws, { outPath: "README.md", ids: [1], sizeMm: 40 })).toThrow(/may only write under/)
+  })
+
+  it("marker sheets refuse a dictionary they cannot draw instead of printing wrong markers", () => {
+    ws.write("registries/five.json", JSON.stringify({ version: 1, dictionary: "DICT_5X5_50", objects: [{ id: "a", markers: [{ id: 1, size: 0.05 }] }] }))
+    expect(() => generateMarkerSheet(ws, { registryPath: "registries/five.json", outPath: "print/five.pdf" })).toThrow(/DICT_4X4_50 only/)
+  })
+
   it("lists every event with its description", () => {
     const l = listEvents()
     expect(l.events.map((e) => e.name)).toContain("faceChanged")
@@ -20,10 +36,10 @@ describe("MCP tools", () => {
   })
 
   it("registers objects with free ids, a cube with six faces, and validates", () => {
-    expect(registerObject(ws, { registryPath: "reg.json", id: "ref", kind: "reference", markerSize: 0.08 })).toMatchObject({ ok: true, markerIds: [0] })
-    expect(registerObject(ws, { registryPath: "reg.json", id: "box", markerSize: 0.05, faces: ["+x", "-x", "+y", "-y", "+z", "-z"], cubeSize: 0.06 })).toMatchObject({ ok: true, markerIds: [1, 2, 3, 4, 5, 6] })
-    expect(() => registerObject(ws, { registryPath: "reg.json", id: "box", markerSize: 0.05 })).toThrow(/already exists/)
-    expect(validateRegistry(ws, { registryPath: "reg.json" })).toMatchObject({ ok: true })
+    expect(registerObject(ws, { registryPath: "registries/reg.json", id: "ref", kind: "reference", markerSize: 0.08 })).toMatchObject({ ok: true, markerIds: [0] })
+    expect(registerObject(ws, { registryPath: "registries/reg.json", id: "box", markerSize: 0.05, faces: ["+x", "-x", "+y", "-y", "+z", "-z"], cubeSize: 0.06 })).toMatchObject({ ok: true, markerIds: [1, 2, 3, 4, 5, 6] })
+    expect(() => registerObject(ws, { registryPath: "registries/reg.json", id: "box", markerSize: 0.05 })).toThrow(/already exists/)
+    expect(validateRegistry(ws, { registryPath: "registries/reg.json" })).toMatchObject({ ok: true })
   })
 
   it("reports registry errors in agent-readable form", () => {
@@ -33,7 +49,7 @@ describe("MCP tools", () => {
   })
 
   it("writes a marker sheet from a registry", () => {
-    const r = generateMarkerSheet(ws, { registryPath: "reg.json", outPath: "print/markers.pdf" })
+    const r = generateMarkerSheet(ws, { registryPath: "registries/reg.json", outPath: "print/markers.pdf" })
     expect(r).toMatchObject({ ok: true, markers: 7 })
     expect(readFileSync(join(dir, "print/markers.pdf"), "utf8").startsWith("%PDF")).toBe(true)
   })
@@ -47,11 +63,14 @@ describe("MCP tools", () => {
         box: { keyframes: [{ t: 0, position: [0, 0, 0.03] }, { t: 1500, position: [0, 0, 0.03] }, { t: 2100, position: [0, 0, 0.03], axis: [1, 0, 0], angleDeg: 90 }] },
       },
     }
-    expect(synthesizeFixture(ws, { scene, registryPath: "reg.json", outPath: "fx/box.jsonl" })).toMatchObject({ ok: true })
-    const ok = runReplay(ws, { fixturePath: "fx/box.jsonl", registryPath: "reg.json", expect: [{ name: "appear", object: "box" }, { name: "faceChanged", object: "box", fromMs: 1500 }], forbid: [{ name: "uncertain" }] })
+    expect(synthesizeFixture(ws, { scene, registryPath: "registries/reg.json", outPath: "fixtures/fx/box.jsonl" })).toMatchObject({ ok: true })
+    const ok = runReplay(ws, { fixturePath: "fixtures/fx/box.jsonl", registryPath: "registries/reg.json", expect: [{ name: "appear", object: "box" }, { name: "faceChanged", object: "box", fromMs: 1500 }], forbid: [{ name: "uncertain" }] })
     expect(ok).toMatchObject({ ok: true, passed: true })
-    const ko = runReplay(ws, { fixturePath: "fx/box.jsonl", registryPath: "reg.json", expect: [{ name: "near" }] })
+    const ko = runReplay(ws, { fixturePath: "fixtures/fx/box.jsonl", registryPath: "registries/reg.json", expect: [{ name: "near" }] })
     expect(ko).toMatchObject({ ok: true, passed: false })
+    // End-of-session events are kept: the box disappears when the session (and its markers) ends.
+    const tail = runReplay(ws, { fixturePath: "fixtures/fx/box.jsonl", registryPath: "registries/reg.json", expect: [{ name: "disappear", object: "box", fromMs: 4000 }] })
+    expect(tail).toMatchObject({ ok: true, passed: true })
     if (ko.ok && !ko.passed) expect(ko.problem).toMatch(/Missing expected event near/)
   })
 

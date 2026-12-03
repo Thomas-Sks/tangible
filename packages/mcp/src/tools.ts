@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
-import { dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import {
   createRegistry, DICTIONARY_SIZES, defaultThresholds, EVENT_CATALOG, EVENT_NAMES, presets,
   type EventName, type Registry, type RegistryError, type TangibleEvent,
@@ -7,7 +7,11 @@ import {
 import { checkAll, parseJsonl, runFixture, sceneFromJson, synthesize, toJsonl, type Expectation } from "@tangible/core/testing"
 import { markerSheet } from "@tangible/devtools/sheet"
 
-/** All file arguments are resolved inside the workspace root; anything outside is refused. */
+/** Where tools may write. Everything else (sources, package.json, .git, config) is read-only for agents. */
+export const WRITABLE = ["apps/", "fixtures/", "print/", "registries/", ".kiro/specs/"] as const
+const PROTECTED_NAMES = new Set(["package.json", "tsconfig.json", "pnpm-lock.yaml", "vite.config.ts", ".npmrc"])
+
+/** All file arguments are resolved inside the workspace root; anything outside is refused. Writes are limited further. */
 export class Workspace {
   readonly root: string
   constructor(root: string) { this.root = resolve(root) }
@@ -18,8 +22,13 @@ export class Workspace {
     return abs
   }
   read(p: string): string { return readFileSync(this.path(p), "utf8") }
-  write(p: string, content: string | Uint8Array): string {
+  write(p: string, content: string | Uint8Array, opts: { create?: boolean } = {}): string {
     const abs = this.path(p)
+    const rel = relative(this.root, abs).split(sep).join("/")
+    if (!WRITABLE.some((w) => rel.startsWith(w))) throw new Error(`Refusing to write ${rel}: tools may only write under ${WRITABLE.join(", ")}`)
+    if (rel.split("/").some((part) => part === ".git" || part === "node_modules")) throw new Error(`Refusing to write ${rel}`)
+    const base = rel.split("/").pop()!
+    if (PROTECTED_NAMES.has(base) && (!opts.create || existsSync(abs))) throw new Error(`Refusing to overwrite ${rel}: project files are not writable by tools`)
     mkdirSync(dirname(abs), { recursive: true })
     writeFileSync(abs, content)
     return relative(this.root, abs)
@@ -118,9 +127,11 @@ export interface SheetInput { outPath: string; registryPath?: string | undefined
 /** Write a printable PDF (and SVG preview of page 1). Sizes come from the registry when one is given. */
 export function generateMarkerSheet(ws: Workspace, i: SheetInput) {
   let markers: { id: number; sizeMm: number; label?: string }[]
+  let dictionary = "DICT_4X4_50"
   if (i.registryPath) {
     const r = createRegistry(JSON.parse(ws.read(i.registryPath)))
     if (!r.ok) return { ok: false as const, errors: r.errors }
+    dictionary = r.registry.dictionary
     markers = [...r.registry.markers.values()].sort((a, b) => a.id - b.id).map((m) => ({
       id: m.id, sizeMm: Math.round(m.size * 10000) / 10, label: `${m.owner}${m.face !== String(m.id) ? ` / ${m.face}` : ""}`,
     }))
@@ -128,7 +139,8 @@ export function generateMarkerSheet(ws: Workspace, i: SheetInput) {
     if (!i.ids?.length || !i.sizeMm) throw new Error("Give registryPath, or ids and sizeMm")
     markers = i.ids.map((id) => ({ id, sizeMm: i.sizeMm! }))
   }
-  const sheet = markerSheet({ markers, title: i.title ?? "Tangible markers (DICT_4X4_50). Print at 100% scale, then measure one marker." })
+  // markerSheet throws a readable error for dictionaries it cannot draw yet, instead of printing wrong markers.
+  const sheet = markerSheet({ markers, dictionary, title: i.title ?? `Tangible markers (${dictionary}). Print at 100% scale, then measure one marker.` })
   const pdf = ws.write(i.outPath, sheet.pdf)
   const svg = ws.write(i.outPath.replace(/\.pdf$/i, "") + ".page1.svg", sheet.svgPages[0]!)
   return { ok: true as const, pdf, svgPreview: svg, pages: sheet.pages, markers: markers.length }
@@ -149,11 +161,12 @@ export interface ExpectationJson { name: EventName; object?: string | undefined;
 
 const clean = (x: ExpectationJson): Expectation => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined)) as unknown as Expectation
 
-export function runReplay(ws: Workspace, i: { fixturePath: string; registryPath?: string | undefined; registry?: unknown; expect?: ExpectationJson[] | undefined; forbid?: ExpectationJson[] | undefined; thresholds?: unknown }) {
+export function runReplay(ws: Workspace, i: { fixturePath: string; registryPath?: string | undefined; registry?: unknown; expect?: ExpectationJson[] | undefined; forbid?: ExpectationJson[] | undefined; thresholds?: unknown; flushMs?: number | undefined }) {
   const r = createRegistry(rawRegistry(ws, i))
   if (!r.ok) return { ok: false as const, errors: r.errors }
   const fixture = parseJsonl(ws.read(i.fixturePath))
-  const run = runFixture(fixture, r.registry, { flushMs: 0, ...(i.thresholds ? { thresholds: i.thresholds as never } : {}) })
+  // Keep running the clock after the last frame (default 1 s) so end-of-session events (disappear, unfocus) are reported.
+  const run = runFixture(fixture, r.registry, { flushMs: i.flushMs ?? 1000, ...(i.thresholds ? { thresholds: i.thresholds as never } : {}) })
   const problem = checkAll(run.events, (i.expect ?? []).map(clean), (i.forbid ?? []).map(clean))
   const brief = (e: TangibleEvent) => {
     const { name, t, confidence, ...rest } = e
@@ -179,7 +192,7 @@ export function scaffoldApp(ws: Workspace, i: ScaffoldInput) {
   const dir = `apps/${i.name}`
   if (existsSync(ws.path(dir))) throw new Error(`${dir} already exists`)
   const files = templateFiles(i)
-  const written = Object.entries(files).map(([p, c]) => ws.write(join(dir, p), c))
+  const written = Object.entries(files).map(([p, c]) => ws.write(join(dir, p), c, { create: true }))
   const tpl = ws.path(".kiro/templates/app-spec")
   if (existsSync(tpl)) {
     for (const f of readdirSync(tpl)) {
