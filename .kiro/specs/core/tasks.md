@@ -2,23 +2,23 @@
 
 Order is by dependency. Each task ends with its tests passing. Ghost use cases are written before the detectors they exercise (test-first).
 
-- [ ] 1. Scaffold the monorepo
+- [x] 1. Scaffold the monorepo
   - pnpm workspace, root `tsconfig`, Vitest, ESLint, `packages/core` empty with `index.ts`
   - dependency-cruiser config: core may import only `zod`; no kit, no app, no DOM globals; scripts `lint:arch`, `test`
   - Vocabulary deny-list script `lint:vocab` (AO1)
   - _Requirements: NFR5, AO1_
 
-- [ ] 2. Math and camera foundations
-  - [ ] 2.1 vec3, quat, mat3, rigid transform (compose, invert), seeded PRNG
-  - [ ] 2.2 One Euro filter
-  - [ ] 2.3 Intrinsics, projection, undistort (radial + tangential), apparent size
-  - [ ] 2.4 Property tests: transform inverse, project/undistort round trip
+- [x] 2. Math and camera foundations
+  - [x] 2.1 vec3, quat, mat3, rigid transform (compose, invert), seeded PRNG
+  - [x] 2.2 One Euro filter
+  - [x] 2.3 Intrinsics, projection, undistort (radial + tangential), apparent size
+  - [x] 2.4 Property tests: transform inverse, project/undistort round trip
   - _Requirements: R3.4, R12.3, NFR6_
 
-- [ ] 3. Marker pose (IPPE square)
-  - [ ] 3.1 Normalised DLT homography from 4 corners
-  - [ ] 3.2 Two pose candidates with reprojection errors
-  - [ ] 3.3 Property test: ground-truth recovery over random poses, noise levels, grazing angles
+- [x] 3. Marker pose (IPPE square)
+  - [x] 3.1 Normalised DLT homography from 4 corners
+  - [x] 3.2 Two pose candidates with reprojection errors
+  - [x] 3.3 Property test: ground-truth recovery over random poses, noise levels, grazing angles
   - [ ] 3.4 Golden test against numbers produced once with OpenCV
   - _Requirements: R3.1, R3.5_
 
