@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "bin": { "tangible-replay": "./src/cli.ts" },
-  "exports": { ".": "./src/index.ts" },
+  "exports": { ".": "./src/index.ts", "./node": "./src/node.ts" },
   "scripts": { "typecheck": "tsc --noEmit" },
   "dependencies": { "@tangible/core": "workspace:*" }
 }

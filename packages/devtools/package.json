@@ -1,0 +1,24 @@
+{
+  "name": "@tangible/devtools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./sheet": "./src/sheet.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview", "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@tangible/core": "workspace:*",
+    "@tangible/source-browser": "workspace:*",
+    "@tangible/source-replay": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "^8.4.1"
+  }
+}

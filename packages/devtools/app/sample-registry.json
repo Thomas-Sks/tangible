@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "dictionary": "DICT_4X4_50",
+  "objects": [
+    { "id": "object-a", "markers": [{ "id": 1, "size": 0.05 }] },
+    { "id": "object-b", "markers": [{ "id": 2, "size": 0.05 }] },
+    { "id": "flat-item", "markers": [
+      { "id": 3, "size": 0.05, "face": "front" },
+      { "id": 4, "size": 0.05, "face": "back", "pose": { "position": [0, 0, 0], "rotation": [0, 1, 0, 0] } }
+    ] }
+  ],
+  "references": [
+    { "id": "ref", "markers": [{ "id": 0, "size": 0.05 }],
+      "surfaces": [{ "id": "plane", "size": [1, 1], "contactDistance": 0.02 }],
+      "zones": [{ "id": "zone-1", "shape": "box", "center": [0.15, 0, 0], "halfExtents": [0.06, 0.06, 0.05] }] }
+  ]
+}

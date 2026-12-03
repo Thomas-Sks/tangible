@@ -3,7 +3,8 @@
 // Replays a fixture through the core without a camera and prints the events.
 import { readFileSync } from "node:fs"
 import { createRegistry, createTangible, EVENT_NAMES, type TangibleEvent } from "@tangible/core"
-import { readFixture, replaySource, VirtualClock } from "./index.js"
+import { replaySource, VirtualClock } from "./index.js"
+import { readFixture } from "./node.js"
 
 const [fixturePath, registryPath, flag] = process.argv.slice(2)
 if (!fixturePath || !registryPath) {

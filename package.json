@@ -17,6 +17,7 @@
     "replay": "tsx packages/source-replay/src/cli.ts"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "dependency-cruiser": "^18.9.0",
     "fast-check": "^4.11.0",

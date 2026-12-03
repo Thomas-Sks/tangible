@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tangible devtools</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <a class="skip" href="#log">Skip to event log</a>
+  <header>
+    <h1>Tangible <span>devtools</span></h1>
+    <p id="status" role="status" aria-live="polite">Idle. Start the camera or open a recording.</p>
+  </header>
+  <main>
+    <section class="stage" aria-label="Camera view">
+      <div class="view">
+        <video id="video" playsinline muted aria-hidden="true"></video>
+        <canvas id="overlay" aria-hidden="true"></canvas>
+      </div>
+      <dl class="stats" aria-label="Live statistics">
+        <div><dt>Detection</dt><dd id="stat-fps">–</dd></div>
+        <div><dt>Frame</dt><dd id="stat-frame">–</dd></div>
+        <div><dt>Absolute events</dt><dd id="stat-abs">–</dd></div>
+        <div><dt>Intrinsics</dt><dd id="stat-k">–</dd></div>
+      </dl>
+    </section>
+
+    <section class="panel" aria-label="Controls">
+      <h2>Source</h2>
+      <div class="row">
+        <label for="preset">Camera</label>
+        <select id="preset">
+          <option value="overhead">overhead: fixed, reference marker</option>
+          <option value="front">front: fixed, reference marker</option>
+          <option value="egocentric">egocentric: mobile, no reference</option>
+          <option value="handheld">handheld: mobile, gravity</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="facing">Lens</label>
+        <select id="facing"><option value="environment">rear</option><option value="user">front (mirrored display)</option></select>
+        <label for="fov">FOV°</label>
+        <input id="fov" type="number" min="30" max="120" value="65" inputmode="numeric" />
+      </div>
+      <div class="buttons">
+        <button id="start" type="button">Start camera</button>
+        <button id="stop" type="button" disabled>Stop</button>
+        <button id="record" type="button" disabled aria-pressed="false">Record</button>
+        <label class="file">Open recording<input id="open" type="file" accept=".jsonl,application/x-ndjson" /></label>
+      </div>
+
+      <h2><label for="registry">Registry</label></h2>
+      <textarea id="registry" spellcheck="false" rows="12" aria-describedby="registry-errors"></textarea>
+      <div class="buttons"><button id="validate" type="button">Validate</button></div>
+      <pre id="registry-errors" class="errors" aria-live="polite"></pre>
+
+      <h2>Marker sheet</h2>
+      <div class="row">
+        <label for="sheet-ids">Ids</label><input id="sheet-ids" value="0-11" />
+        <label for="sheet-size">mm</label><input id="sheet-size" type="number" min="10" max="180" value="50" inputmode="numeric" />
+      </div>
+      <div class="buttons"><button id="sheet" type="button">Download PDF</button></div>
+
+      <h2 id="log-title">Events</h2>
+      <ol id="log" class="log" aria-labelledby="log-title" aria-live="polite" tabindex="-1"></ol>
+    </section>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

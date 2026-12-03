@@ -1,11 +1,8 @@
-import { readFileSync, writeFileSync } from "node:fs"
 import type { DetectionFrame, DetectionInput, Unsubscribe } from "@tangible/core"
 import { parseJsonl, toJsonl, VirtualClock, type Fixture, type FixtureFrame } from "@tangible/core/testing"
 
 export { parseJsonl, toJsonl, VirtualClock, type Fixture }
 
-export const readFixture = (path: string): Fixture => parseJsonl(readFileSync(path, "utf8"))
-export const writeFixture = (path: string, f: Fixture): void => writeFileSync(path, toJsonl(f))
 
 /**
  * Replay source: implements the DetectionInput port from a recorded session.
