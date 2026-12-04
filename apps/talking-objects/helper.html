@@ -10,7 +10,6 @@
 <body class="desk-page">
   <header class="topbar">
     <div class="brand"><svg class="logo" viewBox="0 0 28 28" aria-hidden="true" focusable="false"><rect width="28" height="28" rx="7" fill="#0f172a"/><g fill="#fff"><rect x="7" y="7" width="4.5" height="4.5"/><rect x="16.5" y="7" width="4.5" height="4.5"/><rect x="11.75" y="11.75" width="4.5" height="4.5"/><rect x="7" y="16.5" width="4.5" height="4.5"/><rect x="16.5" y="16.5" width="4.5" height="4.5" fill="#5eead4"/></g></svg><h1>Talking Objects</h1><span class="brand-sep" aria-hidden="true"></span><p class="subtitle">Helper desk</p></div>
-    <span id="voice-badge" class="chip">Voice: checking</span>
   </header>
   <main class="desk">
     <ol class="steps" aria-label="Setup steps">
@@ -27,7 +26,7 @@
       <li class="step" id="step-phone">
         <span class="step-n" aria-hidden="true">3</span>
         <div class="step-text"><p class="step-title">Pair their phone</p><p id="sync-status" class="step-status" role="status" aria-live="polite">Not paired</p></div>
-        <div class="step-actions"><button id="btn-pair" type="button">Pair the phone</button><button id="btn-unpair" type="button" class="quiet" hidden>Unpair</button></div>
+        <button id="btn-pair" type="button">Pair the phone</button>
       </li>
     </ol>
 
@@ -76,7 +75,7 @@
         <p>Scan this code once with the phone of the person you help. Every product you save or delete here then reaches their phone by itself.</p>
         <div class="qr-wrap"><img id="qr" alt="QR code that pairs the phone with this desk" width="280" height="280" /></div>
         <p class="hint">Anyone who scans this code can read your list. Unpair if the phone is lost.</p>
-        <div class="actions"><button id="btn-pair-close" type="button" class="primary">Done</button></div>
+        <div class="actions"><button id="btn-pair-close" type="button" class="primary">Done</button><button id="btn-unpair" type="button" class="quiet danger">Unpair this phone</button></div>
       </aside>
     </div>
   </main>

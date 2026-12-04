@@ -76,7 +76,7 @@ test("helper pairs the phone once; products then reach it silently; the user pic
   await audit(page, "helper editor")
   await page.getByRole("button", { name: "Save and generate voice" }).click()
   await expect(page.locator("#editor-status")).toContainText("ElevenLabs voice is not configured yet")
-  await expect(page.locator("#voice-badge")).toContainText("device voice")
+  await expect(page.locator(".tile").first()).toContainText("Device voice")
   await page.getByRole("button", { name: "Pair the phone" }).click()
   await expect(page.locator("#qr")).toHaveAttribute("src", /^data:image\/png/)
   await expect(page.locator("#sync-status")).toContainText("Paired")
@@ -121,8 +121,9 @@ test("helper pairs the phone once; products then reach it silently; the user pic
   await expect(phone.locator("#product-count")).toHaveText("1 product")
 
   // Unpair: the phone forgets the list on its next fetch
+  await page.getByRole("button", { name: "Show the code" }).click()
   page.once("dialog", (d) => void d.accept())
-  await page.getByRole("button", { name: "Unpair" }).click()
+  await page.getByRole("button", { name: "Unpair this phone" }).click()
   await expect(page.locator("#sync-status")).toContainText("Not paired")
   expect(lists.size).toBe(0)
   await sync(phone)

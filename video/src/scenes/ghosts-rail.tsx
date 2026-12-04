@@ -29,7 +29,7 @@ const CARDS: Card[] = [
   { name: 'Museum labels', fixture: 'museum', preset: 'egocentric', refs: [], hot: [1], ghostId: 1, speed: 3, keyMs: 1500,
     row1: { ev: 'focus', extra: 'l1', atMs: 1500 }, row2: { ev: 'ambiguous', extra: 'l4 · l5', atMs: 9500 }, hot2: { atMs: 8500, ids: [4, 5] } },
   { name: 'Chemistry cubes', fixture: 'cubes', preset: 'overhead', refs: [20], hot: [1, 2, 3, 4, 5, 6], ghostId: 1, speed: 2, keyMs: 2900,
-    row1: { ev: 'faceChanged', extra: 'a · +z → +y', atMs: 2900 }, row2: { ev: 'near', extra: 'b', atMs: 5000 } },
+    row1: { ev: 'faceChanged', extra: 'a · +z→+y', atMs: 2900 }, row2: { ev: 'near', extra: 'b', atMs: 5000 } },
   { name: 'Dial', fixture: 'dial', preset: 'front', refs: [10], hot: [1], ghostId: 1, speed: 2, keyMs: 2000,
     row1: { ev: 'rotated', extra: 'step 90°', atMs: 2000 }, steps: [{ atMs: 2000, label: '−90°' }, { atMs: 3000, label: '−90°' }, { atMs: 5000, label: '+90°' }] },
   { name: 'Volume knob', fixture: 'volume-knob', preset: 'front · 45°', refs: [10], hot: [1], ghostId: 1, speed: 4, keyMs: 2000,
@@ -45,16 +45,27 @@ const arrive = (i: number) => FIRST + i * GAP;
 const LAST_ARRIVAL = arrive(CARDS.length - 1);
 const SPOT = LAST_ARRIVAL + LAND + 14; // the rail settles on the volume knob card
 
-// Geometry (16:9): cards sit above the facecam zone (y < 680).
-const CARD_W = 440;
-const PITCH = 476;
-const CARD_Y = 214;
+// Geometry (16:9): 4 cards fill the title-safe width (x 96 → 1824) above the facecam zone (y < 680).
+const SAFE_L = 96;
+const SAFE_R = 1824;
+const VISIBLE = 4;
+const GUTTER = 24;
+const RAIL_L = SAFE_L + 4; // room for the tilt's perspective growth on each side
+const RAIL_W = SAFE_R - SAFE_L - 48;
+const CARD_W = (RAIL_W - GUTTER * (VISIBLE - 1)) / VISIBLE; // 402
+const PITCH = CARD_W + GUTTER;
+const CARD_Y = 212;
 const PAD = 18;
 const VIEW_W = CARD_W - PAD * 2;
 const VIEW_H = Math.round((VIEW_W * 9) / 16);
-const CHIP = 26;
-const SLOT_MAX = 1824 - CARD_W; // right edge of title-safe
-const railTarget = (i: number) => Math.min(740 + i * PITCH, SLOT_MAX) - i * PITCH;
+const CHIP = 28;
+const LABEL = 24; // small labels: ≥ 22 px after the perspective shrink
+const CHIP_H = 50;
+const FADE = 120; // rail edges fade out over 120 px at each side
+// Rail offset so card i is the newest: cards fill from the left edge, then the rail trucks left.
+const railTarget = (i: number) => RAIL_L - Math.max(0, i - (VISIBLE - 1)) * PITCH;
+// Gradient mask on the rail: opaque inside the title-safe, fading to nothing at the frame edges.
+const railMask = `linear-gradient(to right, transparent ${SAFE_L + 8 - FADE}px, #000 ${SAFE_L + 8}px, #000 ${SAFE_R - 8}px, transparent ${SAFE_R - 8 + FADE}px)`;
 
 const endMs = (card: Card) => { const f = ghostQuads[card.fixture].frames; return f[f.length - 1][0]; };
 const msAt = (card: Card, local: number) => Math.min(endMs(card), Math.max(0, card.keyMs + (local - LAND) * (1000 / 30) * card.speed));
@@ -66,14 +77,14 @@ const EventChip: React.FC<{ e: Ev; at: number }> = ({ e, at }) => {
   const flash = interpolate(frame - at, [0, 6, 24], [0, 1, 0], clamp);
   return (
     <div style={{
-      ...style, display: 'inline-flex', alignItems: 'center', gap: 10, height: 46, padding: '0 14px',
+      ...style, display: 'inline-flex', alignItems: 'center', gap: 8, height: CHIP_H, padding: '0 12px',
       borderRadius: theme.radius.control * 2, background: e.rule ? theme.card : theme.accentSoft,
       boxShadow: `inset 0 0 0 1px ${e.rule ? theme.line : theme.accent}, 0 0 ${18 * flash}px ${theme.accent}`,
       fontFamily: theme.fontBody, fontSize: CHIP, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
     }}>
       {e.rule ? (
         <>
-          <span style={{ color: theme.muted, fontSize: 22 }}>rule →</span>
+          <span style={{ color: theme.muted, fontSize: LABEL }}>rule →</span>
           <span style={{ color: theme.text, fontWeight: 500 }}>{e.ev}</span>
         </>
       ) : (
@@ -93,13 +104,15 @@ const StepPill: React.FC<{ label: string; at: number }> = ({ label, at }) => {
   const pop = interpolate(frame - at, [0, 4, 12], [1, 1.12, 1], clamp);
   return (
     <div style={{
-      height: 46, minWidth: 56, padding: '0 10px', display: 'flex', alignItems: 'center', justifyContent: 'center',
+      height: CHIP_H, minWidth: 54, padding: '0 8px', display: 'flex', alignItems: 'center', justifyContent: 'center',
       borderRadius: theme.radius.control * 2, fontFamily: theme.fontBody, fontSize: CHIP, fontWeight: 500, fontVariantNumeric: 'tabular-nums',
       background: t > 0.5 ? theme.accentSoft : theme.panel, color: t > 0.5 ? theme.text : theme.faint,
       boxShadow: `inset 0 0 0 1px ${t > 0.5 ? theme.accent : theme.line}`, transform: `scale(${pop})`,
     }}>{label}</div>
   );
 };
+
+const tickerMask = 'linear-gradient(to right, #000 calc(100% - 120px), transparent calc(100% - 8px))';
 
 /** Core bar: every key event lands in the same core log (newest first), right of the facecam column. */
 const CoreBar: React.FC = () => {
@@ -110,11 +123,12 @@ const CoreBar: React.FC = () => {
     <div style={{
       ...enter, position: 'absolute', left: 500, top: 742, width: 1824 - 500, height: 76, boxSizing: 'border-box',
       display: 'flex', alignItems: 'center', gap: 12, padding: '0 16px', overflow: 'hidden',
+      WebkitMaskImage: tickerMask, maskImage: tickerMask,
       background: theme.panel, borderRadius: theme.radius.card, boxShadow: `inset 0 0 0 1px ${theme.line}`,
     }}>
       <div style={{ flex: 'none', display: 'flex', alignItems: 'baseline', gap: 10, paddingRight: 14, marginRight: 4, borderRight: `1px solid ${theme.line}` }}>
         <span style={{ fontFamily: theme.fontDisplay, fontWeight: 600, fontSize: 28, letterSpacing: theme.tracking(28), color: theme.text }}>one core</span>
-        <span style={{ fontFamily: theme.fontBody, fontSize: 22, color: theme.muted }}>@tangible/core</span>
+        <span style={{ fontFamily: theme.fontBody, fontSize: LABEL, color: theme.muted }}>@tangible/core</span>
       </div>
       {events.map(({ e, at, key }) => {
         const t = interpolate(frame - at, [0, 14], [0, 1], { ...clamp, easing: ease.expoOut });
@@ -122,10 +136,10 @@ const CoreBar: React.FC = () => {
         const fresh = interpolate(frame - at, [0, 30], [1, 0], clamp);
         return (
           <div key={key} style={{
-            flex: 'none', maxWidth: 360 * t, overflow: 'hidden', opacity: o, filter: `blur(${(1 - t) * 8}px)`,
-            display: 'flex', alignItems: 'center', gap: 8, height: 46, padding: t > 0.05 ? '0 12px' : 0, borderRadius: theme.radius.control * 2,
+            flex: 'none', maxWidth: 400 * t, overflow: 'hidden', opacity: o, filter: `blur(${(1 - t) * 8}px)`,
+            display: 'flex', alignItems: 'center', gap: 8, height: CHIP_H, padding: t > 0.05 ? '0 14px' : 0, borderRadius: theme.radius.control * 2,
             background: fresh > 0 ? theme.accentSoft : theme.card, boxShadow: `inset 0 0 0 1px ${fresh > 0.01 ? theme.accent : theme.line}`,
-            fontFamily: theme.fontBody, fontSize: 26, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+            fontFamily: theme.fontBody, fontSize: CHIP, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
           }}>
             <span style={{ color: fresh > 0.01 ? theme.text : theme.body, fontWeight: 500 }}>{e.ev}</span>
             <span style={{ color: theme.muted }}>{e.extra}</span>
@@ -155,17 +169,17 @@ const RailCard: React.FC<{ card: Card; i: number; dim: number; focus: number }> 
       transform: `translateY(${(1 - s) * 40}px) translateZ(${(1 - s) * -260}px) scale(${(0.94 + 0.06 * s) * focus})`,
       transformOrigin: '50% 60%',
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, height: 44, marginBottom: 14 }}>
-        <GhostMarker id={card.ghostId} size={40} morphAt={a + LAND} frames={18} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, height: 44, marginBottom: 14 }}>
+        <GhostMarker id={card.ghostId} size={36} morphAt={a + LAND} frames={18} />
         <div style={{ fontFamily: theme.fontDisplay, fontWeight: 600, fontSize: 28, letterSpacing: theme.tracking(28), color: theme.text, whiteSpace: 'nowrap' }}>{card.name}</div>
-        <div style={{ marginLeft: 'auto', fontFamily: theme.fontBody, fontSize: 22, color: theme.muted, whiteSpace: 'nowrap' }}>{card.preset}</div>
+        <div style={{ marginLeft: 'auto', fontFamily: theme.fontBody, fontSize: LABEL, color: theme.muted, whiteSpace: 'nowrap' }}>{card.preset}</div>
       </div>
       <FixtureView name={card.fixture} tMs={t} width={VIEW_W} height={VIEW_H} references={card.refs} highlight={landed ? hot : []} viewBox={vb}>
-        <div style={{ position: 'absolute', left: 10, bottom: 8, fontFamily: theme.fontBody, fontSize: 22, color: theme.faint, fontVariantNumeric: 'tabular-nums' }}>
+        <div style={{ position: 'absolute', left: 10, bottom: 8, fontFamily: theme.fontBody, fontSize: LABEL, color: theme.muted, fontVariantNumeric: 'tabular-nums' }}>
           {`replay ${(t / 1000).toFixed(1)} s`}
         </div>
       </FixtureView>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 16, height: 102 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 16, height: CHIP_H * 2 + 10 }}>
         <div><EventChip e={card.row1} at={a + LAND} /></div>
         {card.row2 && <div><EventChip e={card.row2} at={a + Math.round(frameOfMs(card, card.row2.atMs))} /></div>}
         {card.steps && (
@@ -190,7 +204,7 @@ export default function Scene(_: SceneProps) {
   }
   // Ambient tilt (3° X, 4° Y, period 240 frames).
   const tiltX = 4 + Math.sin((frame / 240) * Math.PI * 2) * 3;
-  const tiltY = -5 + Math.cos((frame / 240) * Math.PI * 2) * 4;
+  const tiltY = -2 + Math.cos((frame / 240) * Math.PI * 2) * 1.5;
   const spot = interpolate(frame - SPOT, [0, 18], [0, 1], { ...clamp, easing: ease.smooth });
 
   // Tally: how many key events have landed.
@@ -220,7 +234,7 @@ export default function Scene(_: SceneProps) {
       <CoreBar />
 
       {/* Mid: the exploded rail */}
-      <div style={{ position: 'absolute', inset: 0, perspective: 2000, perspectiveOrigin: '60% 40%' }}>
+      <div style={{ position: 'absolute', inset: 0, perspective: 2000, perspectiveOrigin: '50% 40%', WebkitMaskImage: railMask, maskImage: railMask }}>
         <div style={{
           position: 'absolute', left: 0, top: CARD_Y, width: 1920, height: 460, transformStyle: 'preserve-3d',
           transform: `rotateX(${tiltX}deg) rotateY(${tiltY}deg)`,
@@ -229,7 +243,10 @@ export default function Scene(_: SceneProps) {
             {CARDS.map((c, i) => {
               const isLast = i === CARDS.length - 1;
               if (frame < arrive(i) - 2) return null;
-              return <RailCard key={c.fixture} card={c} i={i} dim={isLast ? 1 : 1 - 0.65 * spot} focus={isLast ? 1 + 0.06 * spot : 1} />;
+              // A card leaving on the left fades as it crosses the safe edge (no hard cut).
+              const edge = interpolate(railX + i * PITCH, [RAIL_L - PITCH * 0.7, RAIL_L - 8], [0, 1], clamp);
+              if (edge <= 0) return null;
+              return <RailCard key={c.fixture} card={c} i={i} dim={(isLast ? 1 : 1 - 0.65 * spot) * edge} focus={isLast ? 1 + 0.02 * spot : 1} />;
             })}
           </div>
         </div>

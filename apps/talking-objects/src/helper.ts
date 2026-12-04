@@ -1,7 +1,7 @@
 // Helper desk: create products, generate their voice (ElevenLabs via the backend), print stickers, pair the phone once by QR.
 // After pairing, every save or delete updates the phone's list (silent sync).
 import QRCode from "qrcode"
-import { createSession, deleteList, generateVoice, LIST_ID, pushList, voiceStatus, type Session } from "./api.js"
+import { createSession, deleteList, generateVoice, LIST_ID, pushList, type Session } from "./api.js"
 import { kv } from "./db.js"
 import { allocate, DEFAULT_STICKER, layout, newProductId, productSchema, stickerCount, type Container, type Kit, type Product } from "./model.js"
 import { PHRASES } from "./phrases.js"
@@ -79,7 +79,6 @@ function renderSteps(): void {
   $("btn-print").classList.toggle("primary", pending > 0)
   $("btn-pair").classList.toggle("primary", n > 0 && pending === 0 && !isPaired)
   $("btn-pair").textContent = isPaired ? "Show the code" : "Pair the phone"
-  $("btn-unpair").hidden = !isPaired
 }
 
 function showPanel(id: "editor" | "pair" | null): void {
@@ -146,7 +145,6 @@ async function save(e: Event): Promise<void> {
   try { r = await generateVoice(PHRASES.announce(p.name, p.note), await ensureSession()) } catch { r = { error: "offline" } }
   if ("audio" in r) { await audioDb.set(p.id, r.audio); voiced.add(p.id); render(); say("Saved with its voice. Press Listen to check it.") }
   else { await audioDb.del(p.id); voiced.delete(p.id); render(); say(r.error === "voice-not-configured" ? "Saved. The ElevenLabs voice is not configured yet: the phone will use its own voice." : r.error === "daily-limit" ? "Saved. The demo's daily voice limit is reached: the phone will use its own voice." : "Saved. Voice generation failed: the phone will use its own voice.") }
-  void refreshVoiceBadge(r)
   void sync()
 }
 
@@ -220,16 +218,10 @@ async function pair(): Promise<void> {
 async function unpair(): Promise<void> {
   const s = session()
   if (!s || !paired() || !confirm("Unpair the phone? It will forget all products on its next update.")) return
-  try { await deleteList(s); localStorage.removeItem(SESSION_KEY); localStorage.removeItem(PAIRED_KEY); showPanel(null); syncText("Not paired") }
+  try { await deleteList(s); localStorage.removeItem(SESSION_KEY); localStorage.removeItem(PAIRED_KEY); showPanel(null); syncText("Not paired"); $("btn-pair").focus() }
   catch (err) { alert((err as Error).message) }
 }
 
-async function refreshVoiceBadge(last?: Awaited<ReturnType<typeof generateVoice>>): Promise<void> {
-  const b = $("voice-badge")
-  const st = last ? ("audio" in last ? "ready" : last.error === "voice-failed" || last.error === "bad-session" ? "voice-not-configured" : last.error) : await voiceStatus()
-  b.className = `chip ${st === "ready" ? "ok" : "warn"}`
-  b.textContent = st === "ready" ? "ElevenLabs voice ready" : st === "daily-limit" ? "Voice: device voice (demo daily limit reached)" : st === "offline" ? "Voice: offline" : "Voice: device voice (ElevenLabs not configured)"
-}
 
 $("btn-new").addEventListener("click", () => open(null))
 $("product-form").addEventListener("submit", (e) => void save(e))
@@ -250,5 +242,5 @@ $("btn-pair").addEventListener("click", () => void pair())
 $("btn-unpair").addEventListener("click", () => void unpair())
 $("btn-pair-close").addEventListener("click", () => showPanel(null))
 addEventListener("online", () => void sync())
-void load().then(() => { syncText(paired() ? "Paired" : "Not paired"); return refreshVoiceBadge() })
+void load().then(() => syncText(paired() ? "Paired" : "Not paired"))
 $("f-diameter").addEventListener("input", update)

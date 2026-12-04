@@ -110,8 +110,8 @@ const ReplayBox: React.FC = () => {
       <RotateCw size={44} strokeWidth={1.5} color={theme.accent} style={{ transform: `rotate(${spin1 + spin2}deg)` }} />
       <div style={{ fontFamily: theme.fontBody, fontWeight: 500, fontSize: 28, color: theme.text }}>replay</div>
       <div style={{ position: 'relative', height: 28, width: '100%', overflow: 'hidden', fontFamily: theme.fontBody, fontSize: 22, color: theme.muted, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>
-        <div style={{ position: 'absolute', inset: 0, transform: `translateY(${-swap * 100}%)`, opacity: 1 - swap }}>run 1</div>
-        <div style={{ position: 'absolute', inset: 0, transform: `translateY(${(1 - swap) * 100}%)`, opacity: swap }}>run 2</div>
+        <div style={{ position: 'absolute', inset: 0, transform: `translateY(${-swap * 100}%)`, opacity: 1 - swap }}>Run 1</div>
+        <div style={{ position: 'absolute', inset: 0, transform: `translateY(${(1 - swap) * 100}%)`, opacity: swap }}>Run 2</div>
       </div>
     </div>
   );
@@ -132,7 +132,7 @@ const Column: React.FC<{ x: number; label: string; start: number }> = ({ x, labe
   const head = useEnter(start - 2, { from: 'below', distance: 20, frames: 12 });
   return (
     <div style={{ position: 'absolute', left: x, top: ROWS_TOP - 64, width: COL_W }}>
-      <div style={{ ...head, height: 52, display: 'flex', alignItems: 'center', padding: '0 18px', fontFamily: theme.fontBody, fontWeight: 500, fontSize: 22, letterSpacing: '0.08em', textTransform: 'uppercase', color: theme.muted }}>
+      <div style={{ ...head, height: 52, display: 'flex', alignItems: 'center', padding: '0 18px', fontFamily: theme.fontBody, fontWeight: 500, fontSize: 22, letterSpacing: 0, color: theme.muted }}>
         {label}
       </div>
       <div style={{ marginTop: 12 }}>

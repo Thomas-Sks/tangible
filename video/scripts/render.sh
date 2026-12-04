@@ -24,5 +24,5 @@ render() { # id file
   ffmpeg -loglevel error -y -i "out/$2.mp4" -vf "fps=1/2,scale=480:-1,tile=6x${rows}" -frames:v 1 "out/frames/$2-sheet.png"
   echo "out/$2.mp4: ${dur}s, frames in out/frames/$2/"
 }
-[[ "$which" == all || "$which" == landscape ]] && render Video-16x9 video-16x9
-[[ "$which" == all || "$which" == vertical ]] && render Video-9x16 video-9x16
+if [[ "$which" == all || "$which" == landscape ]]; then render Video-16x9 video-16x9; fi
+if [[ "$which" == all || "$which" == vertical ]]; then render Video-9x16 video-9x16; fi

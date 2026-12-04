@@ -34,9 +34,9 @@ export default function Scene({ format }: SceneProps) {
   const { cam, rx, frame } = useCamera();
   const left = 470; // right of the facecam column
   const right = L.safe.x + L.safe.w;
-  const w = 1240, h = 650;
+  const w = 1240, h = 560; // card height = tallest layer content + padding
   const x = (left + right) / 2 - w / 2;
-  const y = 205;
+  const y = 530 - h / 2; // same visual center as before
   const ph = (frame / 240) * Math.PI * 2;
   const ry = Math.sin(ph) * 4;
   const tiltX = Math.cos(ph) * 1.5;
@@ -136,15 +136,15 @@ const Bricks: React.FC<{ cue: number }> = ({ cue }) => (
   <div>
     <Path text="packages/*" />
     <Title text="Optional bricks" cue={cue + 4} accent={['Optional']} />
-    <div style={{ marginTop: 40, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 20 }}>
-      {BRICKS.map(([name, role], i) => <Brick key={name} name={name} role={role} delay={cue + 20 + stagger(i, 6)} accent={name === 'devtools'} />)}
+    <div style={{ marginTop: 48, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 24 }}>
+      {BRICKS.map(([name, role], i) => <Brick key={name} name={name} role={role} delay={cue - 30 + stagger(i, 6)} accent={name === 'devtools'} />)}
     </div>
   </div>
 );
 const Brick: React.FC<{ name: string; role: string; delay: number; accent: boolean }> = ({ name, role, delay, accent }) => {
   const st = useEnter(delay, { from: 'scale', frames: 16 });
   return (
-    <div style={{ ...st, padding: '22px 24px', borderRadius: theme.radius.card, background: accent ? theme.accentSoft : theme.card, border: `1px solid ${accent ? theme.accent : theme.line}` }}>
+    <div style={{ ...st, padding: '30px 28px', borderRadius: theme.radius.card, background: accent ? theme.accentSoft : theme.card, border: `1px solid ${accent ? theme.accent : theme.line}` }}>
       <div style={{ fontFamily: MONO, fontSize: 28, color: theme.text, letterSpacing: '-0.02em' }}>{name}</div>
       <div style={{ marginTop: 8, fontFamily: theme.fontBody, fontSize: 26, color: theme.body }}>{role}</div>
     </div>
@@ -160,11 +160,11 @@ const Mcp: React.FC<{ cue: number }> = ({ cue }) => (
       <Title text="An MCP server," cue={cue + 4} />
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}>
         <Counter value={7} size={56} delay={cue + 14} color={theme.accent} />
-        <Reveal text="tools" size={56} align="left" delay={cue + 18} />
+        <Reveal text="tools" size={56} align="left" delay={cue + 14} />
       </div>
     </div>
     <div style={{ marginTop: 44, display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 28, rowGap: 16 }}>
-      {TOOLS.map((t, i) => <Tool key={t} name={t} delay={cue + 22 + stagger(i, 5)} />)}
+      {TOOLS.map((t, i) => <Tool key={t} name={t} delay={cue - 30 + stagger(i, 5)} />)}
     </div>
   </div>
 );
@@ -198,7 +198,7 @@ const Stat: React.FC<{ n: number; label: string; prefix?: string; items: string[
   const st = useEnter(delay, { from: 'below', distance: 30, frames: 18 });
   const frame = useCurrentFrame();
   return (
-    <div style={{ ...st, height: 372, padding: '22px 18px 22px 22px', borderRadius: theme.radius.card, background: theme.card, border: `1px solid ${theme.line}` }}>
+    <div style={{ ...st, padding: '22px 18px 22px 22px', borderRadius: theme.radius.card, background: theme.card, border: `1px solid ${theme.line}` }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, height: 72 }}>
         {prefix && <span style={{ fontFamily: theme.fontDisplay, fontWeight: 600, fontSize: 40, color: theme.text, letterSpacing: theme.tracking(40) }}>{prefix},</span>}
         <Counter value={n} size={prefix ? 56 : 72} delay={delay + 4} color={theme.accent} />

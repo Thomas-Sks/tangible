@@ -53,11 +53,11 @@ const Fog: React.FC<{ frame: number }> = ({ frame }) => (
   <>
     {[0, 1].map((i) => {
       const dir = i ? -1 : 1;
-      const x = ((frame * 0.35 * dir) % 1920) + (i ? 600 : -300);
+      const x = ((frame * 0.9 * dir) % 1920) + (i ? 600 : -300);
       return (
         <div key={i} style={{
           position: 'absolute', left: x - 900, bottom: -260 + i * 90, width: 2600, height: 520,
-          background: `radial-gradient(ellipse at center, ${i ? theme.accentSoft : 'rgba(200, 188, 216, 0.10)'} 0%, transparent 65%)`,
+          background: `radial-gradient(ellipse at center, ${i ? 'rgba(180, 140, 255, 0.22)' : 'rgba(200, 188, 216, 0.17)'} 0%, transparent 65%)`,
           filter: 'blur(40px)', opacity: 0.9 - i * 0.2,
         }} />
       );
@@ -70,14 +70,14 @@ const Motes: React.FC<{ frame: number; width: number; height: number }> = ({ fra
   const rnd = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
   return (
     <svg width={width} height={height} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-      {Array.from({ length: 34 }, (_, i) => {
+      {Array.from({ length: 46 }, (_, i) => {
         const speed = 0.25 + rnd(i + 1) * 0.6;
         const y = height + 40 - ((rnd(i + 7) * (height + 80) + frame * speed) % (height + 80));
         const x = rnd(i + 3) * width + Math.sin(frame / (40 + rnd(i) * 40) + i) * 18;
-        const r = 1.2 + rnd(i + 11) * 2.2;
+        const r = 1.8 + rnd(i + 11) * 2.4;
         const flicker = 0.35 + 0.35 * Math.sin(frame / 9 + i * 1.7);
         const color = i % 9 === 0 ? theme.pumpkin : theme.accent;
-        return <circle key={i} cx={x} cy={y} r={r} fill={color} opacity={flicker * 0.55} />;
+        return <circle key={i} cx={x} cy={y} r={r} fill={color} opacity={flicker * 0.9} />;
       })}
     </svg>
   );

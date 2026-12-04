@@ -26,7 +26,6 @@ export default function Scene(_: SceneProps) {
   const cards = useSpring(0, springs.heavy, 24);
   const drift = interpolate(frame, [0, 90], [0, 30], { ...clamp, easing: ease.gentle });
   const line = interpolate(frame, [14, 38], [0, 1], { ...clamp, easing: ease.expoOut });
-  const label = useEnter(0, { from: 'below', distance: 20, frames: 14 });
   const sub = useEnter(20, { from: 'below', distance: 24, frames: 20 });
   // Slightly hand-drawn underline (Halloween restraint: a stroke, not a cartoon).
   const d = 'M 6 18 C 160 6, 330 26, 480 14 S 700 6, 794 16';
@@ -35,8 +34,7 @@ export default function Scene(_: SceneProps) {
     <>
       <PaperCard side={-1} k={cards} drift={drift} />
       <PaperCard side={1} k={cards} drift={drift} />
-      <div style={{ position: 'absolute', left: 0, right: 0, top: 300, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <div style={{ ...label, fontFamily: theme.fontBody, fontWeight: 500, fontSize: 26, color: theme.accent, letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 30 }}>App 02</div>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 340, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <Reveal text="Monster Mash" size={140} delay={2} />
         <svg width={800} height={34} style={{ marginTop: 6, overflow: 'visible' }}>
           <path d={d} fill="none" stroke={theme.pumpkin} strokeWidth={7} strokeLinecap="round" strokeDasharray={strokeDasharray} strokeDashoffset={strokeDashoffset} />

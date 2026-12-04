@@ -39,7 +39,6 @@ export default function Scene(_: SceneProps) {
   const draw = interpolate(frame, [0, 24], [0, 1], { ...clamp, easing: ease.expoOut });
   const outline = interpolate(frame, [4, 28], [0, 1], { ...clamp, easing: ease.expoOut });
   const push = interpolate(frame, [0, 104], [1, 1.05], { ...clamp, easing: ease.gentle });
-  const label = useEnter(2, { from: 'below', distance: 20, frames: 14 });
   const sub = useEnter(16, { from: 'below', distance: 24, frames: 20 });
   const L = 64; // corner bracket arm
   const corners = [
@@ -63,7 +62,6 @@ export default function Scene(_: SceneProps) {
         position: 'absolute', left: X, top: Y, width: W, height: H, display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center', gap: 34, transform: `scale(${push})`,
       }}>
-        <div style={{ ...label, fontFamily: theme.fontBody, fontWeight: 500, fontSize: 26, color: theme.accent, letterSpacing: '0.08em', textTransform: 'uppercase' }}>App 01</div>
         <Reveal text="Talking Objects" size={140} delay={4} />
         <div style={{ ...sub, display: 'flex', alignItems: 'center', gap: 20 }}>
           <VoiceWave delay={18} />

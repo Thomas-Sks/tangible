@@ -57,13 +57,3 @@ export async function fetchList(id: string, etag?: string): Promise<FetchResult>
   if (!r.ok) throw new Error(`fetch ${r.status}`)
   return { kind: "list", kit: kitSchema.parse(await r.json()), etag: r.headers.get("etag") ?? "" }
 }
-
-/** Voice status without generating anything: an empty text is rejected right after the configuration check. */
-export async function voiceStatus(): Promise<"ready" | "voice-not-configured" | "offline"> {
-  if (!API) return "voice-not-configured"
-  try {
-    const r = await fetch(`${API}/voice`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "" }) })
-    const j = await r.json()
-    return r.status === 400 && j.error === "bad-text" ? "ready" : "voice-not-configured"
-  } catch { return "offline" }
-}

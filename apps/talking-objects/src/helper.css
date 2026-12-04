@@ -5,9 +5,6 @@
 .brand-sep { width: 1px; height: 20px; background: var(--border-strong); }
 .subtitle { font-size: 0.95rem; }
 
-.chip { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.8rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 0.85rem; font-weight: 600; color: var(--muted); }
-.chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-.chip.ok { color: var(--ok); } .chip.warn { color: var(--warn); }
 
 .desk { max-width: 1280px; margin: 0 auto; padding: 1.75rem; }
 
@@ -18,9 +15,8 @@
 .step-n { width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--border-strong); display: grid; place-items: center; font-weight: 700; font-size: 0.9rem; color: var(--muted); }
 .step.done .step-n { background: var(--accent); border-color: var(--accent); color: #fff; font-size: 0; }
 .step.done .step-n::before { content: "✓"; font-size: 0.95rem; }
-.step-title { font-weight: 650; font-size: 0.95rem; white-space: nowrap; }
+.step-title { font-weight: 650; font-size: 0.95rem; }
 .step-status { color: var(--muted); font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.step-actions { display: flex; gap: 0.25rem; }
 
 /* Workspace: tiles, plus a side panel when editing or pairing */
 .workspace { margin-top: 1.75rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }

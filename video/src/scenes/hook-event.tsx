@@ -66,7 +66,7 @@ export default function Scene(_: SceneProps) {
         </div>
 
         {/* Payload keys, landing one by one under the chip. */}
-        <div style={{ position: 'absolute', left: 0, right: 0, top: 552, display: 'flex', justifyContent: 'center', gap: 16 }}>
+        <div style={{ position: 'absolute', left: 0, right: 0, top: 564, display: 'flex', justifyContent: 'center', gap: 16 }}>
           {['object', 'reference', 'surface'].map((k, i) => <Key key={k} text={k} delay={KEYS_AT + stagger(i, 4)} />)}
         </div>
 
@@ -83,8 +83,8 @@ const Key: React.FC<{ text: string; delay: number }> = ({ text, delay }) => {
   const enter = useEnter(delay, { from: 'below', distance: 24, frames: 9 });
   return (
     <div style={{
-      ...enter, padding: '6px 16px', borderRadius: theme.radius.control, background: theme.card, boxShadow: `inset 0 0 0 1px ${theme.line}`,
-      fontFamily: theme.fontBody, fontSize: 28, color: theme.muted, fontVariantNumeric: 'tabular-nums',
+      ...enter, padding: '8px 20px', borderRadius: theme.radius.control, background: theme.card, boxShadow: `inset 0 0 0 1px ${theme.line}`,
+      fontFamily: theme.fontBody, fontSize: 32, color: theme.muted, fontVariantNumeric: 'tabular-nums',
     }}>{text}</div>
   );
 };

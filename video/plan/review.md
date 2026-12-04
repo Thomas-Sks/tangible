@@ -92,3 +92,55 @@ Audio: sfx only, no music bed (−91 dB between hits); music is optional in the 
     keep the ghost size, position and the Creepster "Kiroween" line.
 
 Verdict: fail (revise) — 1 P0, 7 P1.
+
+---
+
+# Review: round 2 (16:9 draft, half resolution)
+
+Inputs viewed: `out/review/report.md`, `landscape-scenes.png`, `landscape-cuts.png`, and 32 extra frames in
+`out/review/critic2/` (light-leak peak, the 18 s cut, devtools zooms and events log, rail, intros, close
+iris, hook chips). Rendered 175.02 s (in tolerance). `freezedetect` (−60 dB, 0.8 s) now finds no frozen
+stretch anywhere. Same out-of-scope items as round 1.
+
+## Round 1 items
+
+1. P0 eyebrows / tracked caps: **fixed**. "APP 01/02" are gone; "Same 16 events · 4 camera presets" and
+   "Run 1 / Run 2" are in sentence case, no tracking.
+2. P1 light-leak hue: **fixed** (now pumpkin → bone). Its strength is a new P2 below.
+3. P1 Halloween texture invisible: **fixed**. The backdrop drifts throughout and no frozen frames remain
+   (the 49.9 s and 51.9 s flags are gone). Particles are visible as warm specks.
+4. P1 devtools overlay zoom crops: **fixed**. At 48 s the board, p1 (s2), p2 and p3 are all in frame,
+   with the spotlight box on p2/p3.
+5. P1 events log zoom: **fixed**. The zoom frames EVENTS only, other rows dimmed, `liftedFrom` then
+   `placedOn` spotlit in turn.
+6. P1 close iris double exposure: **fixed**. There is a real circular mask with a visible edge, and
+   outside it the outgoing scene is clean.
+7. P1 empty stage after the 18 s cut: **fixed**. Frame 0 of why-camera shows the headline and the first
+   4 chips.
+8. P1 ghosts-rail safe zone and sizes: **fixed**. The first card starts at ≈ 116 px; the edge cards fade
+   out (masked); chips and labels read ≈ 22–28 px.
+9. P2 contains-stack empty cards / MCP lag: **fixed (acceptable)**. The MCP tools are present by 37 s,
+   and the cards keep only a small gap above the chips.
+10. P2 devtools frozen hold before the iris: **fixed**. The zoom-out and callout now run into the iris
+    at 53.4 s, with no freeze.
+11. P2 hook-event tiny labels: **fixed**. "object · reference · surface" are now chips, ≈ 22 px.
+12. P2 ghost glow halo: **not fixed**. A soft violet blur still sits behind the pixel ghost at 14–18 s
+    (and faintly at the close).
+
+## New findings
+
+### P2
+
+1. P2 · reveal · t=12.55–12.75 s · full frame · the light-leak peak is a near-opaque (~85–90 %) flat
+   orange that washes out the marker for ≈ 5 frames, so the ArUco → ghost morph is hidden at its key
+   moment → cap the pumpkin peak at 60 % opacity with a radial falloff (0 % over the marker's bounding
+   box + 40 px) · keep the hue, the 22-frame duration and the ding.
+2. P2 · reveal / close · t=14–18 s, 170–175 s · behind the ghost · leftover glow halo (round 1 item 12)
+   → remove the blur layer; at most a 1 px `theme.accent` cell edge · keep the ghost size, position and
+   the "Kiroween" line.
+3. P2 · contains-devtools · t=52.6–53.0 s · events panel zoom-out · on the way out, the zoom passes back
+   over the "Download PDF" / marker-sheet form for ≈ 10 frames before the wide shot → ease the zoom-out
+   straight to the wide frame (one 18-frame move, no intermediate framing) · keep the "disappear:
+   captured" callout and the iris timing.
+
+Verdict: pass — 0 P0, 0 P1 (3 optional P2 polish items).

@@ -34,12 +34,14 @@ const GAP_Y = 18;
 const GRID_W = COLS * CHIP_W + (COLS - 1) * GAP_X;
 const GRID_TOP = 232;
 const CHIP_START = 2;
+// Hard cut in: the headline and the first chip row start before frame 0 so the cut lands on content.
+const PRE = 14;
 const WAVE = 50; // accent wave across the grid once all chips have landed
 
 const EventChip: React.FC<{ name: string; i: number }> = ({ name, i }) => {
   const frame = useCurrentFrame();
   const r = Math.floor(i / COLS), c = i % COLS;
-  const d = CHIP_START + stagger(i, 4);
+  const d = i < COLS ? -PRE + stagger(c, 2) : CHIP_START + stagger(i - COLS, 4);
   const t = interpolate(frame - d, [0, 12], [0, 1], { ...clamp, easing: ease.expoOut });
   const o = interpolate(frame - d, [0, 4], [0, 1], clamp);
   // Landing flash, then the accent wave sweeping left to right.
@@ -91,7 +93,7 @@ export default function Scene(_: SceneProps) {
   return (
     <AbsoluteFill>
       <div style={{ position: 'absolute', left: CX - 700, width: 1400, top: 96, transform: `translateY(${front * 0.5}px)` }}>
-        <Reveal text="Any camera position" size={72} accent={['Any']} delay={0} />
+        <Reveal text="Any camera position" size={72} accent={['Any']} delay={-PRE} />
       </div>
 
       <div style={{ position: 'absolute', left: CX - GRID_W / 2, top: GRID_TOP, width: GRID_W, height: 4 * CHIP_H + 3 * GAP_Y, transform: `translateY(${mid}px)` }}>
@@ -99,7 +101,7 @@ export default function Scene(_: SceneProps) {
       </div>
 
       <div style={{ position: 'absolute', left: CX - GRID_W / 2, top: 590, width: GRID_W, transform: `translateY(${front}px)` }}>
-        <div style={{ ...label, fontFamily: theme.fontBody, fontWeight: 500, fontSize: 22, color: theme.muted, letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 14 }}>
+        <div style={{ ...label, fontFamily: theme.fontBody, fontWeight: 500, fontSize: 22, color: theme.muted, letterSpacing: 0, marginBottom: 14 }}>
           Same 16 events · 4 camera presets
         </div>
         <div style={{ display: 'flex', gap: GAP_X }}>
