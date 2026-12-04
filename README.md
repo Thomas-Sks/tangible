@@ -34,7 +34,7 @@ handlers with an injected output, a JSON scene and a replay test).
 pnpm install
 pnpm check                                  # types, architecture rules, vocabulary lint, all tests
 pnpm --filter @tangible/devtools dev        # live page: camera, overlay, event log, recorder, marker sheets
-pnpm replay fixtures/data/ghost-chess.jsonl video/capture/chess-registry.json   # prints the events; --json for machine output
+pnpm replay fixtures/data/ghost-chess.jsonl fixtures/registries/ghost-chess.json   # prints the events; --json for machine output
 pnpm e2e                                    # Chrome fake camera, full browser chain
 ```
 

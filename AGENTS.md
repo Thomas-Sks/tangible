@@ -38,4 +38,4 @@ Tangible is a template for web apps driven by printed ArUco markers: a pure Type
 - On save: `pnpm lint` (architecture, core vocabulary and purity), core regression tests, registry validation. After a spec task: `pnpm check`.
 
 ## Commands
-`pnpm check` · `pnpm test` · `pnpm lint` · `pnpm fixtures:update` (regenerate fixtures from scenes) · `pnpm replay <fixture.jsonl> <registry.json>` (for example `pnpm replay fixtures/data/ghost-chess.jsonl video/capture/chess-registry.json`) · `pnpm e2e` · `pnpm mcp` · `pnpm --filter @tangible/devtools dev` (live page, replays recordings in real time).
+`pnpm check` · `pnpm test` · `pnpm lint` · `pnpm fixtures:update` (regenerate fixtures from scenes) · `pnpm replay <fixture.jsonl> <registry.json>` (for example `pnpm replay fixtures/data/ghost-chess.jsonl fixtures/registries/ghost-chess.json`) · `pnpm e2e` · `pnpm mcp` · `pnpm --filter @tangible/devtools dev` (live page, replays recordings in real time).
