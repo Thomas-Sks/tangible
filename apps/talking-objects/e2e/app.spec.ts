@@ -105,4 +105,5 @@ test("helper pairs the phone once; products then reach it silently; the user pic
   expect(lists.size).toBe(0)
   await sync(phone)
   await expect(phone.locator("#product-count")).toHaveText("Not paired")
+  await expect(phone.locator("#live")).toHaveText("This phone is no longer paired. Ask your helper to pair it again.")
 })
