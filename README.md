@@ -69,7 +69,7 @@ A sighted helper (a relative, a carer, a pharmacist) prepares everyday things on
 
 - Helper desk: https://djgptdc7lb9td.cloudfront.net/talking-objects/helper.html (helper code: `node infra/talking-voice.mjs code`)
 - User: https://djgptdc7lb9td.cloudfront.net/talking-objects/index.html
-- Set the voice: `node infra/talking-voice.mjs set <elevenlabs-key> <voice-id>`
+- Voice: ElevenLabs "Alice" (configured). Change it with `node infra/talking-voice.mjs set <elevenlabs-key> <voice-id>`
 
 ## Monster Mash (card game)
 
