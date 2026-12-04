@@ -65,9 +65,9 @@ Declare its side, in metres, as `size` in the registry.
 
 ## Talking Objects (app 1)
 
-A medical assistant (pharmacist, nurse, carer) prepares products on a computer, prints small stickers for boxes, bottles and vials, and sends the kit to a blind or low-vision user with a one-time QR code. The user wears a phone on a head or chest strap (glasses-first design, glasses bridge not built) and hears the name and note of the object in their hand only, never of objects on a shelf. The voice is pre-generated with ElevenLabs when the assistant saves a product (key kept in AWS Secrets Manager); the device voice is the fallback. It is an assistive tool, not a medical device.
+A sighted helper (a relative, a carer, a pharmacist) prepares everyday things on a computer: ketchup, mustard, spice jars, cans, cleaning products, medicine boxes. The app prints small stickers for boxes, bottles and jars. The helper pairs the phone of the person they help once, with a QR code; after that every product they save or delete reaches that phone by itself, silently. The person wears the phone on a head or chest strap (glasses-first design, glasses bridge not built) and hears the name and note of the object in their hand only, never of objects on a shelf. The voice is pre-generated with ElevenLabs when the helper saves a product (key kept in AWS Secrets Manager); the device voice is the fallback. It is an assistive tool, not a medical device.
 
-- Assistant: https://djgptdc7lb9td.cloudfront.net/talking-objects/assistant.html (access code: `node infra/talking-voice.mjs code`)
+- Helper desk: https://djgptdc7lb9td.cloudfront.net/talking-objects/helper.html (helper code: `node infra/talking-voice.mjs code`)
 - User: https://djgptdc7lb9td.cloudfront.net/talking-objects/index.html
 - Set the voice: `node infra/talking-voice.mjs set <elevenlabs-key> <voice-id>`
 

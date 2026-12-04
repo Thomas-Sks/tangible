@@ -17,7 +17,7 @@ export function makeVideo(path: string, w = 640, h = 480, fps = 15, seconds = 30
     if (visible) {
       const x0 = (w - M) / 2 + Math.round(4 * Math.sin(s * 2)), y0 = (h - M) / 2
       for (let py = -30; py < M + 30; py++) for (let px = -30; px < M + 30; px++) y[(y0 + py) * w + x0 + px] = 230
-      const cells = markerCells(0) // first sticker allocated by the assistant (front of the first box)
+      const cells = markerCells(0) // first sticker allocated by the helper desk (front of the first box)
       for (let py = 0; py < M; py++) for (let px = 0; px < M; px++) if (cells[Math.floor(py / cell)]![Math.floor(px / cell)]) y[(y0 + py) * w + x0 + px] = 16
     }
     writeSync(fd, "FRAME\n"); writeSync(fd, y); writeSync(fd, uv); writeSync(fd, uv)

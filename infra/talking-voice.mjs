@@ -1,6 +1,6 @@
 // Talking Objects voice settings, stored in AWS Secrets Manager (never in the code or the browser).
 //   node infra/talking-voice.mjs set <elevenlabs-key> <voice-id> [model-id]   -> add or replace the ElevenLabs key and voice
-//   node infra/talking-voice.mjs code                                         -> print the assistant access code
+//   node infra/talking-voice.mjs code                                         -> print the helper access code
 import { execFileSync } from "node:child_process"
 const aws = (...a) => execFileSync("aws", a, { encoding: "utf8" }).trim()
 const arn = JSON.parse(aws("cloudformation", "describe-stacks", "--stack-name", "tangible-demo", "--query", "Stacks[0].Outputs", "--output", "json")).find((o) => o.OutputKey === "TalkingSecretArn").OutputValue

@@ -1,8 +1,9 @@
-// User app: receives the assistant's kit (QR link), then the head camera (glasses or phone strap) and the voice.
+// User app: paired once with the helper desk (QR link), then keeps the helper's list in sync silently;
+// the head camera (glasses or phone strap) and the voice say what is in the hand.
 import { createTangible, type Tangible, type TangibleEvent } from "@tangible/core"
 import { browserCamera, registerOffline, systemClock, type CameraStatus } from "@tangible/source-browser"
 import { Announcer } from "./announcer.js"
-import { fetchKit } from "./api.js"
+import { fetchList, LIST_ID } from "./api.js"
 import { kv } from "./db.js"
 import { buildRegistry, cameraConfig, coreThresholds, DICTIONARY, kitSchema, productDataSchema, REACH_M, type Kit } from "./model.js"
 import { PHRASES } from "./phrases.js"
@@ -12,10 +13,11 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const voice = new Voice($("live"), $("last"))
 const store = kv<Kit>("talking-objects-user")
 const SEEN = "talking-objects-disclaimer-seen"
+const PAIR = "talking-objects-user-list", ETAG = "talking-objects-user-etag"
+const SYNC_MS = 30_000
 let kit: Kit | null = null
 let tangible: Tangible | null = null
 let listening = false
-;(window as unknown as { __talking: { kit: () => Kit | null } }).__talking = { kit: () => kit }
 
 const announcer = new Announcer((id) => kit?.products.find((p) => p.id === id) ?? null, voice, { reachM: REACH_M + 0.1 })
 
@@ -24,14 +26,19 @@ function show(id: "first-run" | "home"): void {
   ;($(id).querySelector("h2") ?? $("btn-listen")).focus()
 }
 
-function useKit(k: Kit): void {
+/** Only marker layouts need a new session; names and notes are read from `kit` at announcement time. */
+const layoutKey = (k: Kit | null) => JSON.stringify(k ? buildRegistry(k.products).objects.map((o) => [o.id, o.markers]) : [])
+
+function useKit(k: Kit | null): void {
+  const relayout = layoutKey(k) !== layoutKey(kit)
   kit = k
-  voice.setClips(k.audio)
-  $("product-count").textContent = `${k.products.length} product${k.products.length === 1 ? "" : "s"}`
-  const ul = $("list-items")
-  ul.replaceChildren(...k.products.map((p) => Object.assign(document.createElement("li"), { textContent: `${p.name}${p.note ? `: ${p.note}` : ""}` })))
-  // The registry depends on the products: rebuild the session on the next start.
+  voice.setClips(k?.audio ?? {})
+  const n = k?.products.length ?? 0
+  $("product-count").textContent = localStorage.getItem(PAIR) ? `${n} product${n === 1 ? "" : "s"}` : "Not paired"
+  $("list-items").replaceChildren(...(k?.products ?? []).map((p) => Object.assign(document.createElement("li"), { textContent: `${p.name}${p.note ? `: ${p.note}` : ""}` })))
+  if (!relayout) return
   tangible?.dispose(); tangible = null
+  if (listening) { if (n) void start().catch(() => stopListening()); else stopListening() } // keep listening across updates
 }
 
 const CAMERA_TEXT: Partial<Record<CameraStatus, string>> = { recovering: PHRASES.cameraLost, failed: "Camera stopped. Press Start listening to try again.", running: "Listening", paused: "Paused while the app is in the background" }
@@ -55,25 +62,58 @@ async function start(): Promise<void> {
   try { await tangible.start() } catch (e) { tangible = null; voice.say(`Camera not available: ${(e as Error).message}`); throw e }
 }
 
+function stopListening(): void {
+  listening = false
+  const btn = $("btn-listen")
+  btn.setAttribute("aria-pressed", "false"); btn.textContent = "Start listening"
+}
+
 async function toggle(): Promise<void> {
   voice.unlock()
   const btn = $("btn-listen")
   if (!kit?.products.length) { voice.say(PHRASES.noKit); return }
-  if (listening) { listening = false; btn.setAttribute("aria-pressed", "false"); btn.textContent = "Start listening"; voice.say("Paused."); return }
+  if (listening) { stopListening(); voice.say("Paused."); return }
   try { await start() } catch { return }
   listening = true; btn.setAttribute("aria-pressed", "true"); btn.textContent = "Pause"
   voice.say(PHRASES.started)
 }
 
-async function receive(id: string): Promise<void> {
-  history.replaceState(null, "", location.pathname) // the link is single use: do not keep it in the address bar
-  try {
-    const k = await fetchKit(id)
-    await store.set("kit", k)
-    useKit(k)
-    voice.say(PHRASES.kitReceived(k.products.length))
-  } catch { voice.say(PHRASES.kitFailed) }
+/** Fetches the helper's list. New products are applied silently (K4). Offline: keep the last list (K6). */
+let syncing: Promise<"ok" | "gone" | "offline"> | null = null
+function sync(): Promise<"ok" | "gone" | "offline"> {
+  const id = localStorage.getItem(PAIR)
+  if (!id) return Promise.resolve("gone")
+  syncing ??= (async () => {
+    try {
+      const r = await fetchList(id, (kit && localStorage.getItem(ETAG)) || undefined)
+      if (r.kind === "gone") {
+        localStorage.removeItem(PAIR); localStorage.removeItem(ETAG)
+        await store.del("kit").catch(() => undefined)
+        useKit(null)
+        return "gone" as const
+      }
+      if (r.kind === "list") { await store.set("kit", r.kit).catch(() => undefined); localStorage.setItem(ETAG, r.etag); useKit(r.kit) }
+      return "ok" as const
+    } catch { return "offline" as const } finally { syncing = null }
+  })()
+  return syncing
 }
+
+async function pair(id: string): Promise<void> {
+  history.replaceState(null, "", location.pathname) // the id is a secret: do not keep it in the address bar
+  if (!LIST_ID.test(id)) { voice.say(PHRASES.pairFailed); return }
+  const before = localStorage.getItem(PAIR)
+  localStorage.setItem(PAIR, id)
+  if (before !== id) localStorage.removeItem(ETAG)
+  const r = await sync()
+  voice.say(r === "ok" ? PHRASES.paired : r === "gone" ? PHRASES.pairFailed : PHRASES.offline)
+}
+
+async function poll(): Promise<void> {
+  const wasPaired = !!localStorage.getItem(PAIR)
+  if (wasPaired && (await sync()) === "gone") { voice.say(PHRASES.unpaired); voice.earcon("lost") }
+}
+;(window as unknown as { __talking: object }).__talking = { kit: () => kit, sync: poll }
 
 $("disclaimer-text").textContent = PHRASES.disclaimer
 $("btn-understand").addEventListener("click", () => { localStorage.setItem(SEEN, "1"); voice.unlock(); show("home") })
@@ -85,6 +125,10 @@ void (async () => {
   try { const saved = kitSchema.safeParse(await store.get("kit")); if (saved.success) useKit(saved.data) } catch { /* private mode */ }
   if (import.meta.env.PROD) void registerOffline()
   show(localStorage.getItem(SEEN) ? "home" : "first-run")
-  const id = new URLSearchParams(location.search).get("kit")
-  if (id) await receive(id)
+  useKit(kit)
+  const id = new URLSearchParams(location.search).get("pair")
+  if (id) await pair(id); else void poll()
+  setInterval(() => { if (document.visibilityState === "visible") void poll() }, SYNC_MS)
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void poll() })
+  addEventListener("online", () => void poll())
 })()

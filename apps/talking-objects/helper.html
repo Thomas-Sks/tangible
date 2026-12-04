@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Talking Objects · Assistant</title>
+  <title>Talking Objects · Helper</title>
   <link rel="stylesheet" href="./src/style.css" />
-  <link rel="stylesheet" href="./src/assistant.css" />
+  <link rel="stylesheet" href="./src/helper.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">TO</span><div><h1>Talking Objects</h1><p class="subtitle">Assistant desk</p></div></div>
+    <div class="brand"><span class="brand-mark" aria-hidden="true">TO</span><div><h1>Talking Objects</h1><p class="subtitle">Helper desk</p></div></div>
     <div class="row">
       <span id="voice-badge" class="badge">Voice: checking</span>
-      <button id="btn-code" type="button">Assistant code</button>
+      <button id="btn-code" type="button">Helper code</button>
     </div>
   </header>
   <main class="layout">
@@ -21,16 +21,18 @@
       <ul id="product-list" class="product-list" aria-live="polite"></ul>
       <div class="row">
         <button id="btn-print" type="button">Print stickers</button>
-        <button id="btn-send" type="button" class="primary">Send to the user</button>
+        <button id="btn-pair" type="button" class="primary">Pair the phone</button>
+        <button id="btn-unpair" type="button">Unpair</button>
       </div>
+      <p id="sync-status" class="status" role="status" aria-live="polite">Not paired</p>
     </section>
 
     <section id="editor" class="card" aria-labelledby="editor-title" hidden>
       <h2 id="editor-title">Product</h2>
       <form id="product-form" class="form">
-        <div class="field"><label for="f-name">Name</label><input id="f-name" required maxlength="80" placeholder="Doliprane 1000" autocomplete="off" /></div>
-        <div class="field"><label for="f-note">Spoken note (optional)</label><input id="f-note" maxlength="200" placeholder="Morning and evening" autocomplete="off" />
-          <p class="hint">Read after the name. Write it as you want it heard. The app never adds dosage or advice.</p></div>
+        <div class="field"><label for="f-name">Name</label><input id="f-name" required maxlength="80" placeholder="Ketchup" autocomplete="off" /></div>
+        <div class="field"><label for="f-note">Spoken note (optional)</label><input id="f-note" maxlength="200" placeholder="Keep in the fridge once opened" autocomplete="off" />
+          <p class="hint">Read after the name. Write it as you want it heard. The app never adds advice of its own.</p></div>
         <fieldset class="field"><legend>Container</legend>
           <div class="segmented" role="radiogroup">
             <label><input type="radio" name="container" value="box" checked /> Box</label>
@@ -40,7 +42,7 @@
         </fieldset>
         <div class="row">
           <div class="field grow"><label for="f-size">Sticker size</label>
-            <select id="f-size"><option value="25">25 mm (boxes)</option><option value="20">20 mm (bottles)</option><option value="15">15 mm (caps, vials)</option></select></div>
+            <select id="f-size"><option value="25">25 mm (boxes, cans)</option><option value="20">20 mm (bottles, jars)</option><option value="15">15 mm (spice jars, caps)</option></select></div>
           <div id="f-diameter-field" class="field grow" hidden><label for="f-diameter">Bottle diameter (mm)</label><input id="f-diameter" type="number" min="15" max="150" value="50" inputmode="numeric" /></div>
         </div>
         <div class="preview" aria-hidden="true"><div id="preview"></div><p id="preview-text" class="hint"></p></div>
@@ -54,22 +56,22 @@
       </form>
     </section>
 
-    <section id="send" class="card" aria-labelledby="send-title" hidden>
-      <h2 id="send-title">Send to the user</h2>
-      <p>Ask the user to scan this code with their phone camera. The link works once, for 15 minutes.</p>
-      <div class="qr-wrap"><img id="qr" alt="QR code to open the products on the user's phone" width="280" height="280" /></div>
-      <p class="hint" id="send-detail"></p>
-      <div class="row"><button id="btn-send-close" type="button">Done</button></div>
+    <section id="pair" class="card" aria-labelledby="pair-title" hidden>
+      <h2 id="pair-title" tabindex="-1">Pair the phone</h2>
+      <p>Scan this code once with the phone of the person you help. After that, every product you save or delete here reaches their phone by itself.</p>
+      <div class="qr-wrap"><img id="qr" alt="QR code that pairs the phone with this desk" width="280" height="280" /></div>
+      <p class="hint">Anyone who scans this code can read your list. Unpair if the phone is lost.</p>
+      <div class="row"><button id="btn-pair-close" type="button">Done</button></div>
     </section>
   </main>
   <dialog id="code-dialog" aria-labelledby="code-title">
     <form method="dialog" class="form">
-      <h2 id="code-title">Assistant code</h2>
-      <p class="hint">Needed to generate voices and send products. Ask the administrator (it is stored in AWS Secrets Manager).</p>
+      <h2 id="code-title">Helper code</h2>
+      <p class="hint">Needed to generate voices and update the phone. Ask the administrator (it is stored in AWS Secrets Manager).</p>
       <div class="field"><label for="f-code">Code</label><input id="f-code" autocomplete="off" /></div>
       <div class="row"><button value="save" class="primary">Save</button><button value="cancel">Cancel</button></div>
     </form>
   </dialog>
-  <script type="module" src="./src/assistant.ts"></script>
+  <script type="module" src="./src/helper.ts"></script>
 </body>
 </html>

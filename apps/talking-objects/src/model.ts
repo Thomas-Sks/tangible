@@ -7,7 +7,7 @@ export const ID_COUNT = 250
 export const containerSchema = z.enum(["box", "bottle", "small"])
 export type Container = z.infer<typeof containerSchema>
 
-/** A product prepared by the assistant. `markers` are allocated by the app; poses come from `layout()`. */
+/** A product prepared by the helper. `markers` are allocated by the app; poses come from `layout()`. */
 export const productSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]{4,40}$/),
   name: z.string().trim().min(1).max(80),

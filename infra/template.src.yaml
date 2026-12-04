@@ -136,18 +136,18 @@ __LAMBDA__
       DeploymentId: !Ref RelayDeployment
       DefaultRouteSettings: { ThrottlingRateLimit: 20, ThrottlingBurstLimit: 40 }
 
-  # ---------------- Talking Objects: voice + one-time kits ----------------
+  # ---------------- Talking Objects: voice + shared list of the paired phone ----------------
   KitBucket:
     Type: AWS::S3::Bucket
     Properties:
       PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
       BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
-      LifecycleConfiguration: { Rules: [{ Id: expire-kits, Status: Enabled, ExpirationInDays: 1 }] }
+      LifecycleConfiguration: { Rules: [{ Id: expire-old-kits, Status: Enabled, Prefix: kits/, ExpirationInDays: 1 }] }
 
   TalkingSecret:
     Type: AWS::SecretsManager::Secret
     Properties:
-      Description: Talking Objects - ElevenLabs key and voice (set later), assistant access code (generated)
+      Description: Talking Objects - ElevenLabs key and voice (set later), helper access code (generated, key assistantCode)
       GenerateSecretString:
         SecretStringTemplate: '{"elevenlabsKey":"","voiceId":"","modelId":"eleven_multilingual_v2"}'
         GenerateStringKey: assistantCode
@@ -165,7 +165,7 @@ __LAMBDA__
         - PolicyName: talking
           PolicyDocument:
             Statement:
-              - { Effect: Allow, Action: [s3:PutObject, s3:GetObject, s3:DeleteObject], Resource: !Sub "${KitBucket.Arn}/kits/*" }
+              - { Effect: Allow, Action: [s3:PutObject, s3:GetObject, s3:DeleteObject], Resource: !Sub "${KitBucket.Arn}/lists/*" }
               - { Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: !Ref TalkingSecret }
 
   TalkingFunction:
@@ -194,8 +194,9 @@ __TALKING__
       ProtocolType: HTTP
       CorsConfiguration:
         AllowOrigins: [!Sub "https://${SiteDistribution.DomainName}", "http://localhost:4176", "http://localhost:5173"]
-        AllowMethods: [GET, POST]
-        AllowHeaders: [content-type, x-assistant-code]
+        AllowMethods: [GET, POST, PUT, DELETE]
+        AllowHeaders: [content-type, x-helper-code, if-none-match]
+        ExposeHeaders: [etag]
         MaxAge: 600
 
   TalkingIntegration:
@@ -215,8 +216,10 @@ __TALKING__
       SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${TalkingApi}/*"
 
   RouteVoice: { Type: AWS::ApiGatewayV2::Route, Properties: { ApiId: !Ref TalkingApi, RouteKey: "POST /voice", Target: !Sub "integrations/${TalkingIntegration}" } }
-  RouteKitPut: { Type: AWS::ApiGatewayV2::Route, Properties: { ApiId: !Ref TalkingApi, RouteKey: "POST /kits", Target: !Sub "integrations/${TalkingIntegration}" } }
-  RouteKitGet: { Type: AWS::ApiGatewayV2::Route, Properties: { ApiId: !Ref TalkingApi, RouteKey: "GET /kits/{id}", Target: !Sub "integrations/${TalkingIntegration}" } }
+  RouteListNew: { Type: AWS::ApiGatewayV2::Route, Properties: { ApiId: !Ref TalkingApi, RouteKey: "POST /lists", Target: !Sub "integrations/${TalkingIntegration}" } }
+  RouteListGet: { Type: AWS::ApiGatewayV2::Route, Properties: { ApiId: !Ref TalkingApi, RouteKey: "GET /lists/{id}", Target: !Sub "integrations/${TalkingIntegration}" } }
+  RouteListPut: { Type: AWS::ApiGatewayV2::Route, Properties: { ApiId: !Ref TalkingApi, RouteKey: "PUT /lists/{id}", Target: !Sub "integrations/${TalkingIntegration}" } }
+  RouteListDelete: { Type: AWS::ApiGatewayV2::Route, Properties: { ApiId: !Ref TalkingApi, RouteKey: "DELETE /lists/{id}", Target: !Sub "integrations/${TalkingIntegration}" } }
 
   TalkingStage:
     Type: AWS::ApiGatewayV2::Stage
