@@ -26,7 +26,8 @@
     "game:replay": "pnpm --filter @tangible-app/card-game replay",
     "deploy": "node infra/deploy.mjs",
     "e2e:live": "pnpm --filter @tangible-app/card-game exec playwright test -c playwright.live.config.ts",
-    "prepare": "git config core.hooksPath scripts/git-hooks || true"
+    "prepare": "git config core.hooksPath scripts/git-hooks || true",
+    "screenshots": "tsx scripts/screenshots.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

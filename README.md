@@ -1,6 +1,13 @@
 # Tangible
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-0f766e.svg)](LICENSE)
+[![Kiro: Skeleton Crew](https://img.shields.io/badge/Kiro-Skeleton%20Crew-5b21b6.svg)](#how-we-built-it-with-kiro)
+[![Core: zod only](https://img.shields.io/badge/core-TypeScript%20%C2%B7%20zod%20only-1d4ed8.svg)](packages/core)
+[![Live demos](https://img.shields.io/badge/demos-live-c4001a.svg)](https://djgptdc7lb9td.cloudfront.net)
+
 **Turn printed paper markers into physical interactions for any web app.**
+
+![Monster Mash: two paper cards, two 3D monsters anchored on them](docs/screenshots/monster-fight.png)
 
 Stick an ArUco marker on a box, a card, a jar or a knob. Tangible tells your app *what happened to the object*, not
 "marker 7 detected": it was **picked up**, **flipped**, **turned one notch**, **put on the shelf**, **brought near**
@@ -14,6 +21,22 @@ so agents and tests work without a camera, deep Kiro tooling, and two very diffe
 |---|---|---|
 | **Monster Mash** | Two-player card duel. Fixed camera, 3D monsters anchored on the cards, physical selection by turning a card a quarter turn, optional phone-as-camera over WebRTC. | https://djgptdc7lb9td.cloudfront.net (add `?calm=1` to skip the jump scare) |
 | **Talking Objects** | An assistive app for blind and low-vision people. A helper labels everyday products and prints small stickers; the person picks a product up and hears its name in a natural voice. Head or hand-held phone camera, audio only. | Helper desk: https://djgptdc7lb9td.cloudfront.net/talking-objects/helper.html · Phone: https://djgptdc7lb9td.cloudfront.net/talking-objects/index.html |
+
+## Screenshots
+
+Two apps on the same engine, plus the developer page. All captured with Chrome's fake camera by `pnpm screenshots`.
+
+| Monster Mash: title | Monster Mash: choose by turning the card |
+|---|---|
+| ![Title screen](docs/screenshots/monster-start.png) | ![Selection](docs/screenshots/monster-select.png) |
+
+| Talking Objects: helper desk | Pair the phone once | The phone says what you picked up |
+|---|---|---|
+| ![Helper desk with illustrated products and their real sticker codes](docs/screenshots/helper-desk.png) | ![Pairing QR code](docs/screenshots/helper-pairing.png) | ![Phone: last heard Cornflakes](docs/screenshots/phone-heard.png) |
+
+| Devtools: live camera, overlay, frames, registry validation |
+|---|
+| ![Devtools live page](docs/screenshots/devtools-live.png) |
 
 ## An app is one config and a few handlers
 
@@ -109,7 +132,33 @@ API with the ElevenLabs key kept in Secrets Manager). The template and the core 
   acceptance test: 9/9 with the template (43 lines, using `faceChanged`), 8/9 without (74 lines, four guessed
   thresholds). One run, published with its limits in `eval/page-turner/`.
 
-## Built with Kiro
+## How we built it with Kiro
+
+Tangible was built end to end with Kiro (60+ commits), in this order. Every step left something in `.kiro/` that the
+next step, and the next agent, could use.
+
+1. **Steering before code.** The first commit contains no code: steering, the core spec, the hooks and the app-spec
+   template. The steering fixes the product (what we sell is "picked up", never
+   "marker 7 detected"), the tech choices (validated: zod, OpenCV.js, `DICT_4X4_50`), the structure, and the
+   architecture rules (pure core, no app words, two use cases before anything enters the core). They stay loaded on
+   every request, so every later change was made under the same rules.
+2. **Spec-driven core.** `.kiro/specs/core` holds 47 EARS requirements ("WHEN ... THE SYSTEM SHALL ..."), the
+   design (including decision B: computing both planar pose solutions ourselves, because OpenCV.js does not expose
+   `solvePnPGeneric`) and 17 tasks executed in order. Each app then got its own spec from the app template
+   (`.kiro/templates/app-spec`), before any app code.
+3. **Hooks as guardrails, not reminders.** On save, Kiro runs the architecture lint, the core vocabulary and purity
+   lint, the core regression tests and the registry validation. After each spec task it runs the full check.
+   Two hooks block: an agent's `git commit` runs `pnpm check` first, and no agent can edit an existing ghost test,
+   so the core cannot be bent to pass its own proof.
+4. **An MCP server written for agents.** Ten tools let an agent build without a camera: scaffold an app, register
+   objects and zones, print marker sheets, synthesize a scene, replay it, and `explain_events` (why an event fired or
+   did not). The same server ships in the Power, with skills (build an app, recipes, debug and tune, write a ghost
+   test, add a detection source) and the synced steering.
+5. **Agents to challenge the work.** Fresh sub-agents with no context reviewed the core, reproduced every reported bug
+   with a test before it was fixed, wrote three ghost use cases blind from the public docs only (each passed with no
+   core change), and ran the with/without-template evaluation in `eval/page-turner/`.
+6. **Deployment from Kiro.** The AWS demo stack (CloudFront site, WebSocket relay, voice API with the ElevenLabs key
+   in Secrets Manager) was deployed and tested through the AWS API MCP server.
 
 | Kiro feature | In this repo |
 |---|---|
