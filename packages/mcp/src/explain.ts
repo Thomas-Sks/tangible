@@ -23,7 +23,6 @@ export interface Check { readonly check: string; readonly status: CheckStatus; r
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000
 const pct = (n: number, d: number) => `${n}/${d} frames`
-const ABSOLUTE: readonly EventName[] = ["moved", "liftedFrom", "placedOn"]
 
 interface FrameInfo { readonly t: number; readonly seen: boolean; readonly size: number; readonly centre: readonly [number, number] }
 
@@ -126,7 +125,9 @@ export function explain(fixtureIn: Fixture, registry: Registry, opts: ExplainOpt
       timeline,
     }
     if (event !== undefined && emitted!.length === 0) {
-      result.missing = { event, checks: checklist(event, { id, def, info, states, times, endT, th, camera, registry, run, absoluteFrames, fixture, seenCount }) }
+      const checks = checklist(event, { id, def, info, states, times, endT, th, camera, registry, run, absoluteFrames, fixture, seenCount })
+      const firstFail = checks.find((x) => x.status === "fail")
+      result.missing = { event, summary: firstFail ? `${firstFail.check}: ${firstFail.detail}` : null, checks }
     }
     return result
   })
@@ -161,6 +162,20 @@ function checklist(event: EventName, c: Ctx): Check[] {
   const out: Check[] = []
   const add = (check: string, status: CheckStatus, detail: string) => out.push({ check, status, detail })
 
+  // Confidence is checked first when it is the cause: a gated event looks like "nothing happened" otherwise.
+  const vis = states.filter((s) => s?.visible)
+  const gated = run.events.filter((e): e is Extract<TangibleEvent, { name: "uncertain" }> => e.name === "uncertain" && (e.about === event || e.about === "appear") && e.object === c.id)
+  const gatedAmbiguous = run.events.filter((e) => e.name === "ambiguous" && e.about === event && objectsOfEvent(e).includes(c.id))
+  const maxConf = Math.max(0, ...vis.map((s) => s!.confidence), ...gated.map((e) => e.confidence))
+  const estimated = c.fixture.header.intrinsics.source === "estimated"
+  const cap = th.confidence.estimatedIntrinsicsCap
+  const lowConfidence = (vis.length > 0 || gated.length > 0) && maxConf < th.confidence.min && (gated.length > 0 || c.seenCount > 0)
+  const capNote = estimated ? ` Intrinsics are estimated, so confidence is capped at ${cap} (thresholds.confidence.estimatedIntrinsicsCap); calibrate the camera or pass real intrinsics.` : ""
+  if (lowConfidence) {
+    add("confidence", "fail", `confidence too low: max ${r3(maxConf)} vs confidence.min ${th.confidence.min}; the core emitted ${gated.length} uncertain events${gated.length ? ` (t=${gated.slice(0, 5).map((e) => e.t).join(", ")} ms)` : ""}. Typical causes: marker too small or too oblique in the image.${capNote}`)
+  }
+  if (estimated) add("intrinsics", "info", `estimated intrinsics: confidence is capped at ${cap} (thresholds.confidence.estimatedIntrinsicsCap)`)
+
   // Common: was the object ever seen, and did it become present (appear: minFrames of the last ofLast frames)?
   add("visible", c.seenCount > 0 ? "pass" : "fail", c.seenCount > 0 ? `markers seen in ${pct(c.seenCount, n)}` : `no marker of ${c.id} (ids ${c.def.markers.map((m) => m.id).join(", ")}) appears in any frame`)
   let appears = false
@@ -169,11 +184,10 @@ function checklist(event: EventName, c: Ctx): Check[] {
     appears = info.slice(from, i + 1).filter((x) => x.seen).length >= th.appear.minFrames
   }
   if (event !== "appear") add("present", appears ? "pass" : "fail", `appear needs ${th.appear.minFrames} detections in ${th.appear.ofLast} consecutive frames: ${appears ? "reached" : "never reached"}`)
-  const vis = states.filter((s) => s?.visible)
-  const maxConf = vis.length ? Math.max(...vis.map((s) => s!.confidence)) : 0
-  const gated = run.events.filter((e) => (e.name === "uncertain" || e.name === "ambiguous") && e.about === event && objectsOfEvent(e).includes(c.id))
-  add("confidence", vis.length === 0 ? "not-derivable" : maxConf >= th.confidence.min ? "pass" : "fail",
-    vis.length === 0 ? "object never visible, so no confidence" : `highest snapshot confidence ${r3(maxConf)} vs confidence.min ${th.confidence.min}${gated.length ? `; the core emitted ${gated.length} uncertain/ambiguous about ${event} at ${gated.slice(0, 3).map((e) => e.t).join(", ")} ms` : ""}. Event confidence can differ from snapshot confidence (rotation events also use the pose ambiguity).`)
+  if (!lowConfidence) {
+    add("confidence", vis.length === 0 ? "not-derivable" : maxConf >= th.confidence.min ? "pass" : "fail",
+      vis.length === 0 ? "object never visible, so no confidence" : `highest snapshot confidence ${r3(maxConf)} vs confidence.min ${th.confidence.min}${gatedAmbiguous.length ? `; the core emitted ${gatedAmbiguous.length} ambiguous about ${event} at ${gatedAmbiguous.slice(0, 3).map((e) => e.t).join(", ")} ms` : ""}. Event confidence can differ from snapshot confidence (rotation events also use the pose ambiguity).${capNote}`)
+  }
 
   const nearestRef = () => [...c.registry.references.values()]
   switch (event) {
@@ -212,6 +226,8 @@ function checklist(event: EventName, c: Ctx): Check[] {
       add("focus lost long enough", "not-derivable", `needs the focus conditions to fail for focus.unfocusMs (${th.focus.unfocusMs} ms); ask with event=focus to see how long they held`)
       break
     }
+    // moved, liftedFrom and placedOn are the absolute events (need a fixed camera or a visible reference).
+    // Zones are NOT absolute: they only depend on the zone's reference being usable (see referenceUsability).
     case "moved": case "liftedFrom": case "placedOn": {
       absoluteCheck(c, add)
       if (event === "moved") {
@@ -280,13 +296,49 @@ function absoluteCheck(c: Ctx, add: (check: string, status: CheckStatus, detail:
       : `disabled in every frame: camera is ${c.camera.mobility} with reference ${c.camera.reference}, and a reference marker was visible in ${pct(refVisible, n)}. Absolute events need a fixed camera or a visible reference`)
 }
 
+type RefState = "seen" | "held" | "hidden"
+
+/**
+ * Per frame: was the reference detected ("seen"), still used by the engine although hidden ("held": a fixed camera keeps
+ * a hidden reference for continuity.reappearMs), or unusable ("hidden")? Then the windows where the object was visible too.
+ */
+function referenceUsability(c: Ctx, ref: ReferenceDef) {
+  const ids = new Set(ref.markers.map((m) => m.id))
+  const state: RefState[] = c.fixture.frames.map((f, i) => {
+    const usable = c.run.snapshots[i]?.references.find((x) => x.id === ref.id)?.visible ?? false
+    return !usable ? "hidden" : f.markers.some((m) => ids.has(m.id)) ? "seen" : "held"
+  })
+  const objectSeen = c.info.map((x) => x.seen)
+  const both = state.map((s, i) => objectSeen[i]! && s !== "hidden")
+  const blocked = state.map((s, i) => objectSeen[i]! && s === "hidden")
+  return {
+    seen: state.filter((s) => s === "seen").length,
+    held: state.filter((s) => s === "held").length,
+    blockedFrames: blocked.filter(Boolean).length,
+    both: longestRun(both, c.times),
+    blocked: longestRun(blocked, c.times),
+  }
+}
+
+const holdText = (c: Ctx) => (c.camera.mobility === "fixed" ? `fixed camera holds a hidden reference for ${c.th.continuity.reappearMs} ms` : "mobile camera: no hold")
+
+/** Visible and held frames are reported separately; fails when the object was visible but the reference was not usable long enough. */
+function referenceChecks(c: Ctx, r: ReferenceDef, needMs: number, needName: string, add: (check: string, status: CheckStatus, detail: string) => void): void {
+  const n = c.info.length
+  const u = referenceUsability(c, r)
+  add(`reference ${r.id} visible`, u.seen > 0 ? "pass" : "fail", `seen in ${pct(u.seen, n)}, held in ${pct(u.held, n)} (held frames are not visible: ${holdText(c)}); memberships are only evaluated while the reference is seen or held`)
+  const bad = u.blockedFrames > 0 && u.both.ms < needMs
+  add(`reference ${r.id} usable while object visible`, bad ? "fail" : "pass",
+    bad ? `reference ${r.id} hidden while the object was visible (${u.blocked.ms} ms; ${holdText(c)}). That is ${pct(u.blockedFrames, n)} with the object visible. Longest window with the object visible and the reference usable: ${u.both.ms} ms vs ${needName} ${needMs} ms`
+      : `longest window with the object visible and the reference usable: ${u.both.ms} ms vs ${needName} ${needMs} ms${u.blockedFrames ? `; the object was visible while the reference was hidden in ${pct(u.blockedFrames, n)}, but that did not cut the window short` : ""}`)
+}
+
 function surfaceChecks(c: Ctx, event: EventName, add: (check: string, status: CheckStatus, detail: string) => void, refs: readonly ReferenceDef[]): void {
   const withSurfaces = refs.filter((r) => r.surfaces.length > 0)
   if (withSurfaces.length === 0) { add("surface declared", "fail", "no reference declares `surfaces` in the registry"); return }
   const n = c.info.length
   for (const r of withSurfaces) {
-    const visible = c.run.snapshots.filter((s) => s.references.find((x) => x.id === r.id)?.visible).length
-    add(`reference ${r.id} visible`, visible > 0 ? "pass" : "fail", `visible in ${pct(visible, n)}; surfaces are only evaluated while their reference is visible`)
+    referenceChecks(c, r, c.th.surface.stableMs, "surface.stableMs", add)
   }
   const keys = withSurfaces.flatMap((r) => r.surfaces.map((s) => `${r.id}/${s.id}`))
   const on = c.states.map((s) => (s?.surfaces ?? []).filter((k) => keys.includes(k)))
@@ -301,8 +353,7 @@ function zoneChecks(c: Ctx, event: EventName, add: (check: string, status: Check
   if (refs.length === 0) { add("zone declared", "fail", "no reference declares `zones` in the registry"); return }
   const n = c.info.length
   for (const r of refs) {
-    const visible = c.run.snapshots.filter((s) => s.references.find((x) => x.id === r.id)?.visible).length
-    add(`reference ${r.id} visible`, visible > 0 ? "pass" : "fail", `visible in ${pct(visible, n)}; zones are only evaluated while their reference is visible`)
+    referenceChecks(c, r, c.th.zone.stableMs, "zone.stableMs", add)
     for (const z of r.zones) {
       // Poses in a snapshot are in the frame of the first visible reference; only then can the zone be tested here.
       const flags: boolean[] = []

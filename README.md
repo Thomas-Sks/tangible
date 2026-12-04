@@ -51,10 +51,15 @@ Declare its side, in metres, as `size` in the registry.
 | `packages/three` | Anchors Three.js objects to tracked poses (OpenCV to Three.js conversion). |
 | `packages/motion-device` | Device motion as gravity in the camera frame. |
 | `packages/devtools` | Marker sheet PDF/SVG, debug overlay, live page, E2E. |
-| `packages/mcp` | MCP server: `list_events`, `validate_registry`, `register_object`, `generate_marker_sheet`, `synthesize_fixture`, `run_replay`, `explain_events`, `scaffold_app`. |
+| `packages/mcp` | MCP server: `list_events`, `validate_registry`, `register_object`, `add_zone`, `add_surface`, `generate_marker_sheet`, `synthesize_fixture`, `run_replay`, `explain_events`, `scaffold_app`. |
 | `fixtures/` | Camera x marker matrix and ghost use cases (chess, shelf inventory, escape game, museum labels, chemistry cubes) as replay tests. |
 | `power/` | Kiro Power: manifest, MCP config, skills, synced steering. |
 | `.kiro/` | Steering, specs (core + app template), hooks. |
+
+## Kiro tooling
+
+- **In this repository:** the `tangible` MCP server is declared in `.kiro/settings/mcp.json` (`pnpm -s mcp`), so the tools work as soon as the folder is opened in Kiro, after `pnpm install`. Read-only tools are auto-approved; tools that write files ask first. `AGENTS.md`, the steering (`fileMatch` docs load when you edit `apps/**` or `fixtures/**`) and the hooks load by themselves.
+- **As a Power in a new project:** the template is used by cloning it (the packages are not published to npm, on purpose for now). Clone it, run `pnpm install`, export `TANGIBLE_ROOT=/path/to/the/clone` (in the IDE, also add `TANGIBLE_ROOT` to the "Mcp Approved Env Vars" setting), then install the Power from the `power/` folder. New apps are created inside the clone with `scaffold_app`, so they use the workspace packages.
 
 ## Rules that keep it a skeleton
 

@@ -14,6 +14,7 @@ Tangible is a template for web apps driven by printed ArUco markers: a pure Type
 - Ghost use-case tests (`fixtures/scenes/ghost-*`) must pass without being edited. If one fails, fix the core, not the test.
 - Never invent events: when unsure, the core emits `uncertain` or `ambiguous`.
 - Never weaken dependency-cruiser rules or lints to make a change pass.
+- Live confidence is capped at 0.7 (estimated intrinsics) while synthetic scenes are "calibrated": never assert confidence > 0.7 for live use; test with `source: "estimated"` intrinsics to see live-like values.
 
 ## Where things are
 | Need | Look at |
@@ -24,7 +25,7 @@ Tangible is a template for web apps driven by printed ArUco markers: a pure Type
 | Worked recipes (zone triggers a sound, pick-up announces, flip, knob...) | `power/skills/recipes/SKILL.md` |
 | A new app | MCP tool `scaffold_app`, then `power/skills/build-tangible-app/SKILL.md` |
 | A new camera or detection source | `power/skills/add-detection-source/SKILL.md` and `detectionInputContract` |
-| Why an event fired or not | MCP tool `explain_events` on a recorded or synthetic fixture |
+| Why an event fired or not | MCP tool `explain_events` on a recorded or synthetic fixture; workflow in `power/skills/debug-and-tune/SKILL.md` |
 | Frames, OpenCV vs Three.js axes, Safari | `.kiro/steering/pitfalls.md`, `.kiro/steering/camera.md` |
 
 ## Commands

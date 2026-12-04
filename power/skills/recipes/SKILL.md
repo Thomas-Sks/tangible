@@ -31,7 +31,7 @@ Zone numbers are metres in the reference's own frame: origin at the reference ma
 interface Output { play(sound: "ding"): void }
 t.on("enterZone", (e) => { if (e.reference === "ref" && e.zone === "bell") out.play("ding") })
 ```
-Test: a cube at world `[-0.25, 0, 0.03]` (zone coordinates `(-0.1, 0.1, 0.03)`, outside) moves to `[0, 0, 0.03]` (inside) between 1000 and 2000 ms; expect `rung` equal `["ding"]`. Add two negative scenes: starting inside (no event: the first evaluation is the initial state) and never arriving. `leaveZone` is the mirror image. A reference must stay visible, and `zone.stableMs` (150 ms) applies.
+Test: a cube at world `[-0.25, 0, 0.03]` (zone coordinates `(-0.1, 0.1, 0.03)`, outside) moves to `[0, 0, 0.03]` (inside) between 1000 and 2000 ms; expect `rung` equal `["ding"]`. Add two negative scenes: starting inside (no event: the first evaluation is the initial state) and never arriving. `leaveZone` is the mirror image. The reference must be known: with a fixed camera a hidden reference is held for `continuity.reappearMs` (2000 ms) and zones keep being evaluated; with a mobile camera zones stop at once. `zone.stableMs` (150 ms) applies.
 
 ## 2. Pick-up announces a label (`focus`)
 Head camera (`preset("egocentric")`): "picked up" means big and central in the image.
@@ -81,7 +81,8 @@ Create with `thresholds: { rotated: { mode: "step", angleDeg: 30 } }` (notch spa
 t.on("placedOn", (e) => out.say(`${e.object} is on ${e.surface}`))
 t.on("liftedFrom", (e) => out.say(`${e.object} left ${e.surface}`))
 ```
-The surface is the reference's z=0 plane, a 40 x 30 cm rectangle centred on its origin (use `surfaces[].pose` to move it). The object origin must be within `contactDistance` of `restHeight` above it. Scene: book at `[0.1, 0, z]` relative to the reference, z = 0.1 (held), 0 from 1800 ms, 0.1 again at 4200 ms. Expect `["book is on shelf", "book left shelf"]`. Start the scene off the surface: an object already on it when first seen emits nothing. These are absolute events: fixed camera or visible reference required.
+The surface is the reference's z=0 plane, a 40 x 30 cm rectangle centred on its origin (use `surfaces[].pose` to move it). The object origin must be within `contactDistance` of `restHeight` above it. Scene: book at `[0.1, 0, z]` relative to the reference, z = 0.1 (held), 0 from 1800 ms, 0.1 again at 4200 ms. Expect `["book is on shelf", "book left shelf"]`. Start the scene off the surface: an object already on it when first seen emits nothing. These are absolute events: fixed camera or visible reference required (fixed camera: a hidden reference is held for 2 s; mobile: no hold).
+Confidence note: scene intrinsics here are "calibrated", but a live `browserCamera` is "estimated" and capped at 0.7. Do not assert confidence above that.
 
 ## When a recipe does not fire
 Call MCP `explain_events` with the fixture, the registry and `event` (for example `enterZone`). It reports visibility, confidence over time and a checklist per condition (size, centre, distance, stable time, reference visible, zone containment) and says `not-derivable` when the public data is not enough. Fix the scene or thresholds; never change `packages/core` for an app.

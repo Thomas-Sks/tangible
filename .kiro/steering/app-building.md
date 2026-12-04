@@ -27,17 +27,24 @@ An app is a composition root: registry + camera config + handlers. Never change 
 - The test point is the object's own origin, expressed in the **reference frame**: `pose(object in camera) relative to pose(reference in camera)`.
 - The reference frame is the reference owner frame. With the default marker pose it is the marker itself: origin at the marker centre, **x along the printed top edge to the right (TL to TR), y up the marker (toward its top edge), z out of the printed face (toward whoever reads it)**. This is a right-handed frame and NOT the OpenCV camera convention (x right, y down, z forward).
 - Zones are tested in this frame whatever the camera sees (the reference may be on a wall or tilted). `box`: `|p - center| <= halfExtents` per axis. `sphere`: `|p - center| <= radius`. Once inside, `zone.margin` (1 cm) of hysteresis applies, and a change needs `zone.stableMs` (150 ms).
-- A surface is the plane z=0 of `surface.pose` (default: the reference plane), `size` = `[width, height]` centred on the surface origin. Contact: `|z - restHeight| <= contactDistance` (default 2 cm) and inside `size`.
-- Only evaluated while the reference is visible. The first evaluation records the initial state without an event: an object that starts inside a zone or on a surface emits no `enterZone` / `placedOn`. Start test scenes outside.
+- A surface is the plane z=0 of `surface.pose` (default: the reference plane), `size` = `[width, height]` centred on the surface origin. An omitted `size` means an unbounded plane (only the height test applies). Contact: `|z - restHeight| <= contactDistance` (default 2 cm) and inside `size`.
+- Only evaluated while the reference is known. Fixed camera: a hidden reference keeps its last pose for `continuity.reappearMs` (2000 ms), zones and surfaces keep being evaluated and the snapshot `references[].visible` stays true during that hold; after it, the frame falls back to the camera. Mobile camera: no hold, zones and surfaces stop at once and absolute events turn off. The first evaluation records the initial state without an event: an object that starts inside a zone or on a surface emits no `enterZone` / `placedOn`. Start test scenes outside.
 - If the reference marker has its own `pose`, the frame is the owner frame, not the marker.
 
 ## Camera config and thresholds
-`preset("overhead" | "front" | "egocentric" | "handheld")` returns `{ mobility, reference }` (see `camera.md`). Absolute events (`moved`, `placedOn`, `liftedFrom`) need a fixed camera or a visible reference.
+`preset("overhead" | "front" | "egocentric" | "handheld")` returns `{ mobility, reference }` (see `camera.md`). The engine reads only `mobility`; `reference` is descriptive (what you declare you have), it changes nothing. Gravity is used only when motion samples actually arrive (`motion` option or `frame.motion`). Absolute events (`moved`, `placedOn`, `liftedFrom`) need a fixed camera or a visible reference.
 Thresholds are a deep partial passed as `thresholds`. Often tuned (defaults in `defaultThresholds`):
 - `near: { near: 0.1, apart: 0.15 }` metres between object origins, camera frame. Tune to the objects' size.
-- `focus: { minSize: 0.008, maxDistance?: m, zone: { x: [0.25, 0.75], y: [0.25, 0.75] }, stableMs: 300 }`. `minSize` is the marker area as a fraction of the image; `maxDistance` makes "within reach" independent of sticker size.
+- `focus: { minSize: 0.008, maxDistance?: m, zone: { x: [0.25, 0.75], y: [0.25, 0.75] }, stableMs: 300, unfocusMs: 300 }` (the zone is the central half of the image in each axis). `minSize` is the marker area as a fraction of the image; `maxDistance` makes "within reach" independent of sticker size.
 - `rotated: { mode: "step", angleDeg: 30 }` for knobs and hand-turned selections; default `settled` at 15 deg.
-- `moved.distance` 0.02, `surface.stableMs` 300, `zone.stableMs` 150, `faceChanged.stableMs` 200, `disappearMs` 500, `continuity.reappearMs` 2000, `confidence.min` 0.4, `confidence.ramps` for small stickers.
+- `moved.distance` 0.02, `surface.stableMs` 300, `zone.stableMs` 150, `faceChanged.stableMs` 200, `disappearMs` 500, `continuity.reappearMs` 2000, `confidence.min` 0.4, `confidence.ramps` for small stickers (`sidePx` [20, 60], `cosGrazing` [0.15, 0.5]: where confidence goes from 0 to full).
+
+### Live confidence is capped at 0.7 unless intrinsics are calibrated
+`browserCamera` reports `source: "estimated"` (`intrinsicsFromFov`, default `hfovDeg` 65) unless you pass `intrinsics` whose `width` and `height` exactly equal the video size. Estimated intrinsics cap every confidence at `confidence.estimatedIntrinsicsCap` (0.7). Synthetic scenes from `sceneFromJson` with `hfovDeg` are labelled `calibrated` and scaffolded app tests use them, so a replay test can reach confidence the live camera never will.
+- Never assert `confidence > 0.7` (or a `minConfidence` above it) for live use.
+- To see live-like confidence in a test, give the scene full intrinsics with `source: "estimated"`.
+- Otherwise calibrate the camera, or raise `estimatedIntrinsicsCap` knowingly.
+- `appear` is gated by `confidence.min` too: a dim object emits `uncertain` (`about: "appear"`) instead of appearing. See `events.md`.
 When an event does not fire, call MCP `explain_events` (fixture + registry + `event`): it lists which condition failed.
 
 ## Scene format for replay tests
@@ -54,7 +61,8 @@ JSON scene (`sceneFromJson`, also what MCP `synthesize_fixture` takes; strict, k
 - Keyframes interpolate (lerp position, slerp rotation) and hold before/after. `present` windows `[from, to)` remove the thing outside them. `occlusions` end exclusive.
 - A marker is only detected when it faces the camera (normal toward it), is not too oblique (80 deg) and is at least 12 px wide. A flat marker (identity rotation) is seen by a camera above it on +z. A head camera looking along +z needs the marker turned 180 deg (`axis: [0, 1, 0], angleDeg: 180`).
 - A camera sees `hfovDeg` 70 by default: at 0.5 m, about +-35 cm horizontally and +-20 cm vertically (16:9). Check the objects stay in view.
-- `realism: {}` turns on hand occlusion while turning fast and motion-blur dropouts. Run every important scene with it too.
+- `realism: {}` turns on hand occlusion while turning fast (`handTurnDegPerSec`, default 120 deg/s: the thing disappears) and motion-blur dropouts (`blurPxPerFrame`, default 18 px of corner movement between frames). Run every important scene with it too.
+- `intrinsics` with `hfovDeg` are labelled `calibrated` (see the confidence cap above).
 - TS scenes (ghost cases, `fixtures/scenes/*.ts`): `Scene` object with PoseFn things built from `keyframes`, `lookAt`, `still`, `during`, `poseOf` (`@tangible/core/testing`); `synthesize(scene, registry)` gives a `Fixture`; `toJsonl` / `parseJsonl` save and load it (`fixtures/data/*.jsonl`, regenerate with `pnpm fixtures:update`).
 
 ## Writing an app replay test (patterns: `apps/card-game/src/testing.ts`, `apps/talking-objects/src/testing.ts`)

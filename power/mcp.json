@@ -3,9 +3,16 @@
   "mcpServers": {
     "tangible": {
       "type": "stdio",
-      "command": "npx",
-      "args": ["tsx", "packages/mcp/src/server.ts"],
-      "env": { "TANGIBLE_ROOT": "${TANGIBLE_ROOT}" }
+      "command": "pnpm",
+      "args": [
+        "--dir",
+        "${TANGIBLE_ROOT}",
+        "-s",
+        "mcp"
+      ],
+      "env": {
+        "TANGIBLE_ROOT": "${TANGIBLE_ROOT}"
+      }
     }
   }
 }

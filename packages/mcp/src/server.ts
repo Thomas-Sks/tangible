@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { EVENT_NAMES } from "@tangible/core"
-import { explainEvents, generateMarkerSheet, listEvents, registerObject, runReplay, scaffoldApp, synthesizeFixture, validateRegistry, Workspace } from "./tools.js"
+import { addSurface, addZone, explainEvents, generateMarkerSheet, listEvents, registerObject, runReplay, scaffoldApp, synthesizeFixture, validateRegistry, Workspace } from "./tools.js"
 
 const ws = new Workspace(process.env.TANGIBLE_ROOT ?? process.cwd())
 const server = new McpServer({ name: "tangible", version: "0.1.0" })
@@ -38,6 +38,26 @@ server.registerTool("register_object", {
     markerSize: z.number().positive().describe("Printed marker side in metres, for example 0.05"), data: z.unknown().optional(),
   },
 }, safe((a) => registerObject(ws, a)))
+
+const vec3 = z.tuple([z.number(), z.number(), z.number()])
+
+server.registerTool("add_zone", {
+  title: "Add a zone to a reference",
+  description: "Add a box or sphere zone to a reference of a registry file (enterZone/leaveZone). Metres, in the reference's frame: x along the marker's top edge, y up the marker, z out of the printed face. Refuses an existing zone id unless replace is true.",
+  inputSchema: {
+    registryPath: z.string(), reference: z.string().describe("Id of the reference that owns the zone"), id: z.string(), shape: z.enum(["box", "sphere"]),
+    center: vec3, halfExtents: vec3.optional().describe("Box only"), radius: z.number().positive().optional().describe("Sphere only"), replace: z.boolean().optional(),
+  },
+}, safe((a) => addZone(ws, a)))
+
+server.registerTool("add_surface", {
+  title: "Add a surface to a reference",
+  description: "Add a surface (placedOn/liftedFrom) to a reference of a registry file. Default pose is the marker plane. Refuses an existing surface id unless replace is true.",
+  inputSchema: {
+    registryPath: z.string(), reference: z.string(), id: z.string(), size: z.tuple([z.number().positive(), z.number().positive()]).optional(),
+    contactDistance: z.number().positive().optional(), pose: z.object({ position: vec3, rotation: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional() }).optional(), replace: z.boolean().optional(),
+  },
+}, safe((a) => addSurface(ws, a)))
 
 server.registerTool("generate_marker_sheet", {
   title: "Generate a printable marker sheet",

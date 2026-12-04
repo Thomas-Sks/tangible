@@ -2,8 +2,26 @@
   "mcpServers": {
     "aws-api": {
       "command": "uvx",
-      "args": ["awslabs.aws-api-mcp-server@latest"],
-      "env": { "AWS_REGION": "eu-north-1" }
+      "args": [
+        "awslabs.aws-api-mcp-server@latest"
+      ],
+      "env": {
+        "AWS_REGION": "eu-north-1"
+      }
+    },
+    "tangible": {
+      "command": "pnpm",
+      "args": [
+        "-s",
+        "mcp"
+      ],
+      "disabled": false,
+      "autoApprove": [
+        "list_events",
+        "validate_registry",
+        "run_replay",
+        "explain_events"
+      ]
     }
   }
 }

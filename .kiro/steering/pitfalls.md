@@ -28,7 +28,9 @@ description: Known traps for marker pose, frames, OpenCV.js and Three.js. Use wh
 ## Lessons from the external review
 - **Moving camera, no reference: absolute orientation is not observable.** Turning the head changes an object's tilt in the camera frame exactly like turning the object. In that case `rotated` only reports the twist about the object's own axis.
 - **Never compose a smoothed pose with a raw one.** The smoothing lag turns camera motion into fake object motion. Compose raw with raw, then smooth in the target frame.
-- **A fixed camera keeps a briefly hidden reference** (`continuity.reappearMs`); otherwise a hand passing over it resets every baseline and blocks `moved`.
+- **A fixed camera keeps a briefly hidden reference** (`continuity.reappearMs`, 2000 ms; snapshot `references[].visible` stays true, zones and surfaces keep being evaluated); otherwise a hand passing over it resets every baseline and blocks `moved`. A mobile camera has no such hold.
+- **Live confidence never exceeds 0.7 with estimated intrinsics** (`browserCamera` unless given exact-resolution calibrated intrinsics), while synthetic scenes labelled `calibrated` do. A test asserting a higher confidence passes in replay and never fires live.
+- **`camera.reference` is not read by the engine.** Only `mobility` changes behaviour, and gravity applies only when motion samples arrive.
 - **Validate at the port.** Frames with non-finite intrinsics are dropped, and so are detections with non-finite corners.
 - **Planar ambiguity: continuity first, then self-correction.** Keep the solution closest to the previous pose; switch only when the other one fits clearly better for 6 frames in a row. Picking the lowest error alone chooses the mirror about 7 % of the time at 18° of tilt.
 - **Test the tests.** Each protection above has a test in `robustness.test.ts` that fails when the protection is removed.

@@ -121,6 +121,78 @@ export function registerObject(ws: Workspace, i: RegisterObjectInput) {
   return { ok: true as const, markerIds: ids, entry, next: `Print the markers: generate_marker_sheet { "registryPath": "${path}" }` }
 }
 
+// ---- add_zone / add_surface --------------------------------------------------------------------------------------
+
+type Vec3Tuple = [number, number, number]
+export interface AddZoneInput {
+  registryPath: string
+  /** Id of the reference (in the registry's `references`) that owns the zone. */
+  reference: string
+  id: string
+  shape: "box" | "sphere"
+  /** Metres, in the reference's frame: x along the marker's top edge, y up the marker, z out of the printed face. */
+  center: Vec3Tuple
+  halfExtents?: Vec3Tuple | undefined
+  radius?: number | undefined
+  /** Replace an existing zone with the same id (default: refuse). */
+  replace?: boolean | undefined
+}
+export interface AddSurfaceInput {
+  registryPath: string
+  reference: string
+  id: string
+  /** Width and height in metres, in the surface plane. Omit for an unbounded plane. */
+  size?: [number, number] | undefined
+  /** Metres from the plane within which an object counts as resting on it. */
+  contactDistance?: number | undefined
+  /** Surface pose in the reference frame; default is the marker plane itself. */
+  pose?: { position: Vec3Tuple; rotation?: [number, number, number, number] | undefined } | undefined
+  replace?: boolean | undefined
+}
+
+/** Shared by add_zone and add_surface: edit one list of a reference, validate with the core schema, then write. */
+function editReference(ws: Workspace, i: { registryPath: string; reference: string; id: string; replace?: boolean | undefined }, list: "zones" | "surfaces", entry: Record<string, unknown>) {
+  if (!existsSync(ws.path(i.registryPath))) throw new Error(`Registry ${i.registryPath} does not exist. Create it with register_object first.`)
+  const raw = JSON.parse(ws.read(i.registryPath)) as { references?: Array<Record<string, unknown>> }
+  const refs = raw.references ?? []
+  const ref = refs.find((r) => r.id === i.reference)
+  if (!ref) throw new Error(`Unknown reference "${i.reference}" in ${i.registryPath}. References: ${refs.map((r) => String(r.id)).join(", ") || "(none)"}. Add one with register_object kind "reference".`)
+  const items = ((ref[list] as Array<Record<string, unknown>> | undefined) ?? []).slice()
+  const at = items.findIndex((x) => x.id === i.id)
+  const kind = list === "zones" ? "zone" : "surface"
+  if (at >= 0 && !i.replace) throw new Error(`Reference "${i.reference}" already has a ${kind} "${i.id}". Pass replace: true to overwrite it.`)
+  if (at >= 0) items[at] = entry
+  else items.push(entry)
+  ref[list] = items
+  const check = createRegistry(raw)
+  if (!check.ok) return { ok: false as const, errors: check.errors }
+  ws.write(i.registryPath, `${JSON.stringify(raw, null, 2)}\n`)
+  return { ok: true as const, replaced: at >= 0, entry, summary: summarize(check.registry), [list]: items.map((x) => x.id as string) }
+}
+
+/** Add (or with `replace`, overwrite) a zone of a reference: a box or sphere in the reference's own frame. */
+export function addZone(ws: Workspace, i: AddZoneInput) {
+  const finite = (v: readonly number[] | undefined, n: number) => Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(x))
+  if (!finite(i.center, 3)) throw new Error("center must be [x, y, z] in metres")
+  let entry: Record<string, unknown>
+  if (i.shape === "box") {
+    if (i.radius !== undefined) throw new Error("A box takes halfExtents, not radius")
+    if (!finite(i.halfExtents, 3) || i.halfExtents!.some((x) => x <= 0)) throw new Error("A box needs halfExtents [x, y, z], all positive metres")
+    entry = { id: i.id, shape: "box", center: i.center, halfExtents: i.halfExtents }
+  } else if (i.shape === "sphere") {
+    if (i.halfExtents !== undefined) throw new Error("A sphere takes radius, not halfExtents")
+    if (i.radius === undefined || !Number.isFinite(i.radius) || i.radius <= 0) throw new Error("A sphere needs a positive radius in metres")
+    entry = { id: i.id, shape: "sphere", center: i.center, radius: i.radius }
+  } else throw new Error('shape must be "box" or "sphere"')
+  return editReference(ws, i, "zones", entry)
+}
+
+/** Add (or with `replace`, overwrite) a surface of a reference. */
+export function addSurface(ws: Workspace, i: AddSurfaceInput) {
+  const entry: Record<string, unknown> = { id: i.id, ...(i.pose ? { pose: i.pose } : {}), ...(i.size ? { size: i.size } : {}), ...(i.contactDistance !== undefined ? { contactDistance: i.contactDistance } : {}) }
+  return editReference(ws, i, "surfaces", entry)
+}
+
 // ---- generate_marker_sheet ---------------------------------------------------------------------------------------
 
 export interface SheetInput { outPath: string; registryPath?: string | undefined; ids?: number[] | undefined; sizeMm?: number | undefined; title?: string | undefined }
@@ -253,11 +325,19 @@ function templateFiles(i: ScaffoldInput): Record<string, string> {
     "package.json": `${JSON.stringify({
       name: `@tangible-app/${i.name}`, version: "0.0.0", private: true, type: "module",
       scripts: { dev: "vite", build: "vite build", typecheck: "tsc --noEmit" },
-      dependencies: { "@tangible/core": "workspace:*", "@tangible/source-browser": "workspace:*", "@tangible/source-replay": "workspace:*", zod: "^4.0.0" },
+      dependencies: { "@tangible/core": "workspace:*", "@tangible/devtools": "workspace:*", "@tangible/source-browser": "workspace:*", "@tangible/source-replay": "workspace:*", zod: "^4.0.0" },
       devDependencies: { vite: "^8.0.0" },
     }, null, 2)}\n`,
     "tsconfig.json": `{ "extends": "../../tsconfig.base.json", "compilerOptions": { "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": ["vite/client"] }, "include": ["src"] }\n`,
-    "vite.config.ts": `import { defineConfig } from "vite"\nexport default defineConfig({ worker: { format: "es" }, optimizeDeps: { exclude: ["@techstark/opencv-js"] } })\n`,
+    "vite.config.ts": `import { defineConfig } from "vite"
+import { offlinePlugin } from "@tangible/source-browser/offline-plugin"
+
+export default defineConfig({
+  plugins: [offlinePlugin({ cacheName: "${i.name}", pages: ["index.html"] })],
+  worker: { format: "es" },
+  optimizeDeps: { exclude: ["@techstark/opencv-js"] },
+})
+`,
     "index.html": `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${i.name}</title></head>\n<body>\n  <main>\n    <h1>${i.name}</h1>\n    <button id="start" type="button">Start</button>\n    <p id="out" role="status" aria-live="polite"></p>\n    <video id="video" playsinline muted hidden></video>\n  </main>\n  <script type="module" src="./src/main.ts"></script>\n</body>\n</html>\n`,
     "src/registry.json": `${JSON.stringify(registry, null, 2)}\n`,
     "src/scene.json": `${JSON.stringify(scene, null, 2)}\n`,
@@ -279,40 +359,64 @@ export function wireHandlers(t: Tangible, out: Output): void {
 }
 `,
     "src/main.ts": `import { createTangible, preset } from "@tangible/core"
+import type { Fixture } from "@tangible/core/testing"
+import { debugPanel, sessionRecorder } from "@tangible/devtools/debug-hud"
 import { browserCamera, systemClock } from "@tangible/source-browser"
 import { dataSchema } from "./data.js"
 import { wireHandlers } from "./handlers.js"
 import registry from "./registry.json"
 
 const out = document.getElementById("out")!
+const cameraConfig = preset("${i.preset}")
 document.getElementById("start")!.addEventListener("click", async () => {
-  const camera = browserCamera({ video: document.getElementById("video") as HTMLVideoElement })
-  const t = await createTangible({ registry, registryOptions: { dataSchema }, camera: preset("${i.preset}"), source: camera, clock: systemClock(), autoStart: false })
+  let stats = { fps: 0, detectMs: 0 }
+  const camera = browserCamera({ video: document.getElementById("video") as HTMLVideoElement, onStats: (st) => { stats = st } })
+  // R records a session (downloads a JSONL fixture to replay without a camera). T toggles the tracking panel.
+  const header = (): Fixture["header"] => ({ type: "header", version: 1, name: \`${i.name}-\${new Date().toISOString().replace(/[:.]/g, "-")}\`, intrinsics: camera.intrinsics()!, camera: cameraConfig })
+  const recorder = sessionRecorder(camera, header, { onChange: (on, n) => { out.textContent = on ? "Recording…" : \`Saved \${n} frames\` } })
+  const t = await createTangible({ registry, registryOptions: { dataSchema }, camera: cameraConfig, source: recorder.input, clock: systemClock(), autoStart: false })
+  debugPanel(t, { stats: () => stats })
   wireHandlers(t, { show: (text) => { out.textContent = text } })
   await t.start()
 })
 `,
-    "src/app.test.ts": `import { describe, expect, it } from "vitest"
+    "src/testing.ts": `// Scene helpers: run a described scene through the real core and this app's handlers, with no camera and no browser.
 import { createTangible, loadRegistry } from "@tangible/core"
-import { sceneFromJson, synthesize } from "@tangible/core/testing"
+import { sceneFromJson, synthesize, type Fixture } from "@tangible/core/testing"
 import { replaySource, VirtualClock } from "@tangible/source-replay"
 import { dataSchema } from "./data.js"
 import { wireHandlers } from "./handlers.js"
 import registryJson from "./registry.json"
 import sceneJson from "./scene.json"
 
+export interface Shown { readonly t: number; readonly text: string }
+
+/** Replay a fixture (recorded or synthetic) through createTangible and the handlers; returns what the app showed, with time. */
+export async function playFixture(fixture: Fixture): Promise<Shown[]> {
+  const registry = loadRegistry(registryJson, { dataSchema })
+  const clock = new VirtualClock()
+  const t = await createTangible({ registry, camera: fixture.header.camera, source: replaySource(fixture, clock), clock, autoStart: false })
+  const shown: Shown[] = []
+  wireHandlers(t, { show: (text) => shown.push({ t: clock.now(), text }) })
+  await t.start()
+  return shown
+}
+
+/** Describe a scene as JSON (see scene.json), synthesize its detections and replay them. */
+export function play(scene: unknown = sceneJson): Promise<Shown[]> {
+  const registry = loadRegistry(registryJson, { dataSchema })
+  return playFixture(synthesize(sceneFromJson(scene), registry))
+}
+`,
+    "src/app.test.ts": `import { describe, expect, it } from "vitest"
+import { play } from "./testing.js"
+
 describe("${i.name} (replay, no camera)", () => {
   it("reacts to the starter scene", async () => {
-    const registry = loadRegistry(registryJson, { dataSchema })
-    const fixture = synthesize(sceneFromJson(sceneJson), registry)
-    const clock = new VirtualClock()
-    const t = await createTangible({ registry, camera: fixture.header.camera, source: replaySource(fixture, clock), clock, autoStart: false })
-    const shown: string[] = []
-    wireHandlers(t, { show: (s) => shown.push(s) })
-    await t.start()
-    expect(shown).toContain("Item 1 appeared")
-    expect(shown).toContain("Item 1 is near Item 2")
-    expect(shown.filter((s) => s.startsWith("Not sure"))).toEqual([])
+    const texts = (await play()).map((s) => s.text)
+    expect(texts).toContain("Item 1 appeared")
+    expect(texts).toContain("Item 1 is near Item 2")
+    expect(texts.filter((s) => s.startsWith("Not sure"))).toEqual([])
   })
 })
 `,

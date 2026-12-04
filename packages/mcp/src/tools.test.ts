@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, existsSync, cpSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, symlinkSync, readFileSync, rmSync, existsSync, cpSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
-import { explainEvents, generateMarkerSheet, listEvents, registerObject, runReplay, scaffoldApp, synthesizeFixture, validateRegistry, Workspace } from "./tools.js"
+import { addSurface, addZone, explainEvents, generateMarkerSheet, listEvents, registerObject, runReplay, scaffoldApp, synthesizeFixture, validateRegistry, Workspace } from "./tools.js"
 
 const dir = mkdtempSync(join(tmpdir(), "tangible-mcp-"))
 const ws = new Workspace(dir)
@@ -85,6 +86,61 @@ describe("MCP tools", () => {
     scaffoldApp(ws, { name: "kept", preset: "egocentric", goal: "Other goal." })
     expect(readFileSync(join(dir, ".kiro/specs/kept/requirements.md"), "utf8")).toBe("existing spec")
     expect(() => scaffoldApp(ws, { name: "Bad Name", preset: "overhead", goal: "x" })).toThrow(/kebab-case/)
+  })
+})
+
+describe("scaffold_app output", () => {
+  // Scaffold into the real workspace (so tsconfig.base and the workspace packages resolve), reusing an existing app's node_modules.
+  const root = resolve(import.meta.dirname, "../../..")
+  const name = `scaffold-check-${process.pid}`
+  const real = new Workspace(root)
+  afterAll(() => { rmSync(join(root, "apps", name), { recursive: true, force: true }); rmSync(join(root, ".kiro/specs", name), { recursive: true, force: true }) })
+
+  for (const preset of ["overhead", "egocentric"] as const) {
+    it(`a fresh ${preset} app has the shared kit wiring, typechecks and passes its replay test`, () => {
+      const app = `${name}-${preset}`
+      scaffoldApp(real, { name: app, preset, goal: "Scaffold check." })
+      const appDir = join(root, "apps", app)
+      const read = (p: string) => readFileSync(join(appDir, p), "utf8")
+      expect(read("src/main.ts")).toMatch(/debugPanel[\s\S]*sessionRecorder|sessionRecorder[\s\S]*debugPanel/)
+      expect(read("vite.config.ts")).toContain("offlinePlugin")
+      expect(JSON.parse(read("package.json")).dependencies).toHaveProperty("@tangible/devtools")
+      expect(read("src/app.test.ts")).toContain("./testing.js")
+      symlinkSync(join(root, "apps/card-game/node_modules"), join(appDir, "node_modules"), "dir")
+      execFileSync("npx", ["tsc", "--noEmit", "-p", appDir], { cwd: root, stdio: "pipe" })
+      const out = execFileSync("npx", ["vitest", "run", `apps/${app}`], { cwd: root, stdio: "pipe", encoding: "utf8" })
+      expect(out).toMatch(/1 passed/)
+      rmSync(appDir, { recursive: true, force: true })
+      rmSync(join(root, ".kiro/specs", app), { recursive: true, force: true })
+    }, 120_000)
+  }
+})
+
+describe("add_zone / add_surface", () => {
+  const path = "registries/zones.json"
+  it("adds zones and surfaces to a reference, validated by the core schema", () => {
+    registerObject(ws, { registryPath: path, id: "shelf", kind: "reference", markerSize: 0.08 })
+    expect(addZone(ws, { registryPath: path, reference: "shelf", id: "slot", shape: "box", center: [0.1, 0, 0.03], halfExtents: [0.04, 0.04, 0.05] })).toMatchObject({ ok: true, replaced: false, zones: ["slot"] })
+    expect(addZone(ws, { registryPath: path, reference: "shelf", id: "ball", shape: "sphere", center: [0, 0.1, 0], radius: 0.05 })).toMatchObject({ ok: true, zones: ["slot", "ball"] })
+    expect(addSurface(ws, { registryPath: path, reference: "shelf", id: "top", size: [0.3, 0.2], contactDistance: 0.02 })).toMatchObject({ ok: true, surfaces: ["top"] })
+    expect(validateRegistry(ws, { registryPath: path })).toMatchObject({ ok: true })
+    expect(JSON.parse(ws.read(path)).references[0].zones).toHaveLength(2)
+  })
+  it("refuses unknown references, duplicate ids and invalid shapes; replace overwrites", () => {
+    expect(() => addZone(ws, { registryPath: path, reference: "nope", id: "z", shape: "sphere", center: [0, 0, 0], radius: 1 })).toThrow(/Unknown reference "nope".*shelf/)
+    expect(() => addZone(ws, { registryPath: path, reference: "shelf", id: "slot", shape: "sphere", center: [0, 0, 0], radius: 1 })).toThrow(/already has a zone "slot".*replace: true/)
+    expect(() => addZone(ws, { registryPath: path, reference: "shelf", id: "bad", shape: "box", center: [0, 0, 0] })).toThrow(/halfExtents/)
+    expect(() => addZone(ws, { registryPath: path, reference: "shelf", id: "bad", shape: "box", center: [0, 0, 0], halfExtents: [1, 0, 1] })).toThrow(/positive/)
+    expect(() => addZone(ws, { registryPath: path, reference: "shelf", id: "bad", shape: "sphere", center: [0, 0, 0], radius: -1 })).toThrow(/radius/)
+    expect(() => addZone(ws, { registryPath: path, reference: "shelf", id: "bad", shape: "sphere", center: [0, 0] as never, radius: 1 })).toThrow(/center/)
+    expect(() => addSurface(ws, { registryPath: path, reference: "shelf", id: "top" })).toThrow(/already has a surface/)
+    expect(() => addZone(ws, { registryPath: "registries/missing.json", reference: "shelf", id: "z", shape: "sphere", center: [0, 0, 0], radius: 1 })).toThrow(/does not exist/)
+    expect(addZone(ws, { registryPath: path, reference: "shelf", id: "slot", shape: "sphere", center: [0, 0, 0], radius: 0.2, replace: true })).toMatchObject({ ok: true, replaced: true })
+    expect(JSON.parse(ws.read(path)).references[0].zones.find((z: { id: string }) => z.id === "slot")).toMatchObject({ shape: "sphere", radius: 0.2 })
+    // An invalid surface is reported by the core schema and nothing is written.
+    const before = ws.read(path)
+    expect(addSurface(ws, { registryPath: path, reference: "shelf", id: "neg", size: [-1, 1] })).toMatchObject({ ok: false })
+    expect(ws.read(path)).toBe(before)
   })
 })
 
@@ -184,6 +240,57 @@ describe("explain_events", () => {
     const rot = explainEvents(ws, { fixturePath: fx, registry, object: "box", event: "tilted" })
     const rc = rot.ok ? (rot.objects[0] as { missing: { checks: Array<{ check: string; status: string }> } }).missing.checks : []
     expect(rc.find((c) => c.check === "inclination")?.status).toBe("not-derivable")
+  })
+
+  describe("reference usability per frame", () => {
+    type Checks = Array<{ check: string; status: string; detail: string }>
+    const checksOf = (r: ReturnType<typeof explainEvents>): Checks => (r.ok ? ((r.objects[0] as { missing?: { checks: Checks } }).missing?.checks ?? []) : [])
+    // The box enters the zone at ~2.8 s and leaves at 3.9 s; the reference is hidden from 0.5 s to the end.
+    const lateEntry = [{ t: 0, position: outside }, { t: 2500, position: outside }, { t: 2800, position: inZone }, { t: 3600, position: inZone }, { t: 3900, position: outside }]
+    const hiddenRef = { occlusions: [{ thing: "ref", fromMs: 500, toMs: 5000 }] }
+
+    it("fixed camera, hidden longer than the hold: blames the reference, counts held frames separately", () => {
+      const r = explainEvents(ws, { fixturePath: make("hold-beyond", lateEntry, hiddenRef), registry, object: "box", event: "enterZone" })
+      const checks = checksOf(r)
+      const usable = checks.find((c) => c.check === "reference ref usable while object visible")
+      expect(usable).toMatchObject({ status: "fail" })
+      expect(usable!.detail).toMatch(/reference ref hidden while the object was visible \(\d+ ms; fixed camera holds a hidden reference for 2000 ms\)/)
+      expect(checks.find((c) => c.check === "reference ref visible")!.detail).toMatch(/seen in \d+\/\d+ frames, held in [1-9]\d*/)
+    })
+
+    it("mobile camera: no hold, so a hidden reference blames the reference", () => {
+      const early = [{ t: 0, position: outside }, { t: 800, position: outside }, { t: 1000, position: inZone }, { t: 2500, position: inZone }, { t: 2700, position: outside }]
+      const r = explainEvents(ws, { fixturePath: make("hold-mobile", early, { occlusions: [{ thing: "ref", fromMs: 500, toMs: 3300 }] }), registry, object: "box", event: "enterZone", camera: { mobility: "mobile", reference: "marker" } })
+      const usable = checksOf(r).find((c) => c.check === "reference ref usable while object visible")
+      expect(usable).toMatchObject({ status: "fail" })
+      expect(usable!.detail).toMatch(/mobile camera: no hold/)
+    })
+
+    it("fixed camera, hidden within the hold: enterZone fires and the tool does not blame the reference", () => {
+      const inHold = [{ t: 0, position: outside }, { t: 800, position: outside }, { t: 1000, position: inZone }, { t: 3000, position: inZone }]
+      const r = explainEvents(ws, { fixturePath: make("hold-within", inHold, { occlusions: [{ thing: "ref", fromMs: 600, toMs: 2400 }] }), registry, object: "box", event: "enterZone" })
+      expect(r.ok && r.objects[0]!.events).toEqual([expect.objectContaining({ name: "enterZone", zone: "slot" })])
+      expect(r.ok && r.objects[0]).not.toHaveProperty("missing")
+    })
+  })
+
+  it("puts low confidence first when the object never appears, and mentions estimated intrinsics", () => {
+    // Far camera: the marker is a few pixels wide, so confidence stays under confidence.min.
+    const far = { cameraPath: [{ t: 0, eye: [0, 0, 3], target: [0, 0, 0], up: [0, 1, 0] }] }
+    const fx = make("low-conf", [{ t: 0, position: centred }], far)
+    const r = explainEvents(ws, { fixturePath: fx, registry, object: "box", event: "appear" })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const missing = (r.objects[0] as { missing: { summary: string; checks: Array<{ check: string; status: string; detail: string }> } }).missing
+    const first = missing.checks.find((c) => c.status === "fail")!
+    expect(first.check).toBe("confidence")
+    expect(first.detail).toMatch(/^confidence too low: max [\d.]+ vs confidence.min 0\.4; the core emitted [1-9]\d* uncertain events \(t=/)
+    expect(missing.summary).toMatch(/confidence too low: max/)
+    const est = readFileSync(join(dir, fx), "utf8").replace('"source":"calibrated"', '"source":"estimated"')
+    ws.write("fixtures/fx/low-conf-est.jsonl", est)
+    const r2 = explainEvents(ws, { fixturePath: "fixtures/fx/low-conf-est.jsonl", registry, object: "box", event: "appear" })
+    const c2 = r2.ok ? (r2.objects[0] as { missing: { checks: Array<{ check: string; detail: string }> } }).missing.checks : []
+    expect(c2.find((c) => c.check === "intrinsics")!.detail).toMatch(/estimated.*capped at 0\.7/)
   })
 
   it("does not claim enterZone for an object that starts inside the zone", () => {
