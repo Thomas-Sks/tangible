@@ -24,7 +24,7 @@ const TYPE_START = 2;
 const CHAR_FRAMES = 1.5;
 
 // Quad placement on screen (right of the log line, clear of the facecam zone).
-const QUAD = { cx: 1500, cy: 470, scale: 2.4 };
+const QUAD = { cx: 1470, cy: 470, scale: 2.0 };
 
 export default function Scene(_: SceneProps) {
   const frame = useCurrentFrame();
@@ -54,7 +54,7 @@ export default function Scene(_: SceneProps) {
 
   return (
     <AbsoluteFill style={{ perspective: 2000 }}>
-      <AbsoluteFill style={{ transform: `scale(${push}) rotateY(${tilt}deg)`, transformOrigin: '50% 45%' }}>
+      <AbsoluteFill style={{ transform: `scale(${push}) rotateY(${tilt}deg)`, transformOrigin: '60% 45%' }}>
         {/* Mid layer: the marker's quad with its raw corner numbers, flickering frame to frame. */}
         <AbsoluteFill style={{ transform: `translateX(${quadParallax}px)` }}>
           <svg width={1920} height={1080} style={{ position: 'absolute', inset: 0, overflow: 'visible' }}>
@@ -70,9 +70,9 @@ export default function Scene(_: SceneProps) {
         </AbsoluteFill>
 
         {/* Front layer: the log line typing in. */}
-        <div style={{ position: 'absolute', left: 500, top: 410, ...lineEnter, display: 'flex', alignItems: 'baseline', gap: 28 }}>
+        <div style={{ position: 'absolute', left: 470, top: 416, ...lineEnter, display: 'flex', alignItems: 'baseline', gap: 28 }}>
           <span style={{ fontFamily: theme.fontBody, fontSize: 64, color: theme.faint, fontWeight: 400 }}>›</span>
-          <span style={{ fontFamily: theme.fontBody, fontWeight: 500, fontSize: 84, letterSpacing: '-0.02em', color: theme.text, fontVariantNumeric: 'tabular-nums', whiteSpace: 'pre', position: 'relative' }}>
+          <span style={{ fontFamily: theme.fontBody, fontWeight: 500, fontSize: 76, letterSpacing: '-0.02em', color: theme.text, fontVariantNumeric: 'tabular-nums', whiteSpace: 'pre', position: 'relative' }}>
             {LINE.slice(0, typed).split('').map((ch, i) =>
               i === SEVEN ? (
                 <span key={i} style={{ display: 'inline-block', color: theme.accent, transform: `scale(${1.5 - 0.5 * sevenPop}) translateY(${(1 - sevenPop) * -10}px)`, transformOrigin: '50% 80%' }}>{ch}</span>
@@ -80,7 +80,7 @@ export default function Scene(_: SceneProps) {
                 <span key={i}>{ch}</span>
               ),
             )}
-            <span style={{ display: 'inline-block', width: 6, height: 76, marginLeft: 8, verticalAlign: '-8px', background: theme.accent, opacity: caretOn ? 0.9 : 0 }} />
+            <span style={{ display: 'inline-block', width: 6, height: 68, marginLeft: 8, verticalAlign: '-8px', background: theme.accent, opacity: caretOn ? 0.9 : 0 }} />
           </span>
         </div>
       </AbsoluteFill>

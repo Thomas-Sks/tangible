@@ -122,10 +122,8 @@ export const DemoSlot: React.FC<DemoSlotProps> = ({ file, appName, startFrame, f
 
 /** The user's clip at rate 1 with its own audio; first/last frames held (muted) around it. */
 const Footage: React.FC<{ file: string; startFrame: number; frames: number }> = ({ file, startFrame, frames }) => {
-  const { durationInFrames } = useVideoConfig();
   const src = staticFile(file);
   const style: React.CSSProperties = { width: '100%', height: '100%', display: 'block' };
-  const tail = durationInFrames - startFrame - frames;
   return (
     <>
       {startFrame > 0 && (
@@ -136,11 +134,10 @@ const Footage: React.FC<{ file: string; startFrame: number; frames: number }> = 
       <Sequence from={startFrame} durationInFrames={frames} layout="none">
         <Video src={src} objectFit="contain" style={style} />
       </Sequence>
-      {tail > 0 && (
-        <Sequence from={startFrame + frames} durationInFrames={tail} layout="none">
-          <Freeze frame={frames - 1}><Video src={src} muted objectFit="contain" style={style} /></Freeze>
-        </Sequence>
-      )}
+      {/* Open-ended: holds until the scene (and its outgoing transition) ends. */}
+      <Sequence from={startFrame + frames} layout="none">
+        <Freeze frame={frames - 1}><Video src={src} muted objectFit="contain" style={style} /></Freeze>
+      </Sequence>
     </>
   );
 };
@@ -204,7 +201,7 @@ const Explainer: React.FC<DemoSlotProps['explainer'] & { rect: Rect; startFrame:
         ))}
       </div>
       {visual && (
-        <div style={{ marginTop: 'auto', opacity: vis, transform: `translateY(${(1 - vis) * 24}px)`, filter: `blur(${(1 - vis) * 8}px)` }}>{visual}</div>
+        <div style={{ marginTop: 'auto', maxWidth: 364, opacity: vis, transform: `translateY(${(1 - vis) * 24}px)`, filter: `blur(${(1 - vis) * 8}px)` }}>{visual}</div>
       )}
     </div>
   );
@@ -227,7 +224,7 @@ const Point: React.FC<{ text: string; at: number; state: 'active' | 'past' | 'fu
           return (
             <React.Fragment key={i}>
               {pre}
-              <span style={{ color: theme.accent, fontWeight: 500, background: theme.accentSoft, borderRadius: theme.radius.control, padding: '0 6px' }}>{core}</span>
+              <span style={{ color: theme.accent, fontWeight: 500, background: theme.accentSoft, borderRadius: theme.radius.control, padding: '0 4px', margin: '0 -1px' }}>{core}</span>
               {post}
             </React.Fragment>
           );

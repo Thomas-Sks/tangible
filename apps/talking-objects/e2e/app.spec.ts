@@ -45,7 +45,7 @@ test("each visitor of the public demo has its own desk, list and pairing", async
     await page.getByLabel("Name", { exact: true }).fill(name)
     await page.getByRole("button", { name: "Save and generate voice" }).click()
     await page.getByRole("button", { name: "Pair the phone" }).click()
-    await expect(page.locator("#sync-status")).toContainText("up to date")
+    await expect(page.locator("#sync-status")).toContainText(/up to date/i)
     return page.evaluate(() => (window as unknown as { __pairUrl: string }).__pairUrl)
   }
   const urlA = await desk(a, "Ketchup")
@@ -100,7 +100,7 @@ test("helper pairs the phone once; products then reach it silently; the user pic
   await page.getByRole("button", { name: "Save and generate voice" }).click()
   await expect(page.locator("#editor-status")).toContainText("Saved")
   await expect.poll(async () => { await sync(phone); return phone.locator("#product-count").textContent() }).toBe("2 products")
-  await expect(page.locator("#sync-status")).toContainText("up to date")
+  await expect(page.locator("#sync-status")).toContainText(/up to date/i)
   await expect(phone.locator("#list-items")).toContainText("Paprika")
   await expect(phone.locator("#live")).toHaveText("Paired with your helper. Press Start listening, then pick up a product.")
 

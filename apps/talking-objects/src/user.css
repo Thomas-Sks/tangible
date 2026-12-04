@@ -10,4 +10,5 @@ details summary { cursor: pointer; font-weight: 650; min-height: 44px; display: 
 .items li { padding: 0.45rem 0; border-bottom: 1px solid var(--border); }
 .check { display: flex; gap: 0.6rem; align-items: center; min-height: 44px; font-weight: 500; } .check input { width: 22px; min-height: 22px; accent-color: var(--accent); }
 input[type="range"] { accent-color: var(--accent); padding: 0; }
+body:not(.listening) video { display: none; }
 video { width: 100%; max-height: 28vh; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); }

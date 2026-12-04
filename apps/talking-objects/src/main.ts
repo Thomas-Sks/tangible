@@ -64,6 +64,7 @@ async function start(): Promise<void> {
 
 function stopListening(): void {
   listening = false
+  document.body.classList.remove("listening")
   const btn = $("btn-listen")
   btn.setAttribute("aria-pressed", "false"); btn.textContent = "Start listening"
 }
@@ -74,7 +75,7 @@ async function toggle(): Promise<void> {
   if (!kit?.products.length) { voice.say(PHRASES.noKit); return }
   if (listening) { stopListening(); voice.say("Paused."); return }
   try { await start() } catch { return }
-  listening = true; btn.setAttribute("aria-pressed", "true"); btn.textContent = "Pause"
+  listening = true; document.body.classList.add("listening"); btn.setAttribute("aria-pressed", "true"); btn.textContent = "Pause"
   voice.say(PHRASES.started)
 }
 

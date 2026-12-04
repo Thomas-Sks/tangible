@@ -7,61 +7,78 @@
   <link rel="stylesheet" href="./src/style.css" />
   <link rel="stylesheet" href="./src/helper.css" />
 </head>
-<body>
+<body class="desk-page">
   <header class="topbar">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">TO</span><div><h1>Talking Objects</h1><p class="subtitle">Helper desk</p></div></div>
-    <div class="row">
-      <span id="voice-badge" class="badge">Voice: checking</span>
-    </div>
+    <div class="brand"><svg class="logo" viewBox="0 0 28 28" aria-hidden="true" focusable="false"><rect width="28" height="28" rx="7" fill="#0f172a"/><g fill="#fff"><rect x="7" y="7" width="4.5" height="4.5"/><rect x="16.5" y="7" width="4.5" height="4.5"/><rect x="11.75" y="11.75" width="4.5" height="4.5"/><rect x="7" y="16.5" width="4.5" height="4.5"/><rect x="16.5" y="16.5" width="4.5" height="4.5" fill="#5eead4"/></g></svg><h1>Talking Objects</h1><span class="brand-sep" aria-hidden="true"></span><p class="subtitle">Helper desk</p></div>
+    <span id="voice-badge" class="chip">Voice: checking</span>
   </header>
-  <main class="layout">
-    <section class="card" aria-labelledby="products-title">
-      <div class="row between"><h2 id="products-title">Products</h2><button id="btn-new" type="button" class="primary">New product</button></div>
-      <ul id="product-list" class="product-list" aria-live="polite"></ul>
-      <div class="row">
+  <main class="desk">
+    <ol class="steps" aria-label="Setup steps">
+      <li class="step" id="step-products">
+        <span class="step-n" aria-hidden="true">1</span>
+        <div class="step-text"><p class="step-title">Add products</p><p id="products-status" class="step-status">Nothing yet</p></div>
+        <button id="btn-new" type="button" class="primary">New product</button>
+      </li>
+      <li class="step" id="step-print">
+        <span class="step-n" aria-hidden="true">2</span>
+        <div class="step-text"><p class="step-title">Print the stickers</p><p id="print-status" class="step-status">Nothing to print</p></div>
         <button id="btn-print" type="button">Print stickers</button>
-        <button id="btn-pair" type="button" class="primary">Pair the phone</button>
-        <button id="btn-unpair" type="button">Unpair</button>
-      </div>
-      <p id="sync-status" class="status" role="status" aria-live="polite">Not paired</p>
-    </section>
+      </li>
+      <li class="step" id="step-phone">
+        <span class="step-n" aria-hidden="true">3</span>
+        <div class="step-text"><p class="step-title">Pair their phone</p><p id="sync-status" class="step-status" role="status" aria-live="polite">Not paired</p></div>
+        <div class="step-actions"><button id="btn-pair" type="button">Pair the phone</button><button id="btn-unpair" type="button" class="quiet" hidden>Unpair</button></div>
+      </li>
+    </ol>
 
-    <section id="editor" class="card" aria-labelledby="editor-title" hidden>
-      <h2 id="editor-title">Product</h2>
-      <form id="product-form" class="form">
-        <div class="field"><label for="f-name">Name</label><input id="f-name" required maxlength="80" placeholder="Ketchup" autocomplete="off" /></div>
-        <div class="field"><label for="f-note">Spoken note (optional)</label><input id="f-note" maxlength="200" placeholder="Keep in the fridge once opened" autocomplete="off" />
-          <p class="hint">Read after the name. Write it as you want it heard. The app never adds advice of its own.</p></div>
-        <fieldset class="field"><legend>Container</legend>
-          <div class="segmented" role="radiogroup">
-            <label><input type="radio" name="container" value="box" checked /> Box</label>
-            <label><input type="radio" name="container" value="bottle" /> Bottle</label>
-            <label><input type="radio" name="container" value="small" /> Small item</label>
+    <div class="workspace">
+      <section class="shelf" aria-labelledby="products-title">
+        <div class="shelf-head"><h2 id="products-title">Products</h2><p id="shelf-hint" class="hint">Select a product to edit it, listen to it or change its stickers.</p></div>
+        <ul id="product-list" class="tiles" aria-live="polite"></ul>
+      </section>
+
+      <aside id="editor" class="panel" aria-labelledby="editor-title" hidden>
+        <div class="panel-head">
+          <h2 id="editor-title">New product</h2>
+          <div class="panel-tools"><button id="btn-delete" type="button" class="quiet danger">Delete</button>
+          <button id="btn-close" type="button" class="icon" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+        </div>
+        <div class="stage">
+          <div id="preview" class="stage-art"></div>
+          <div class="stage-text"><p id="preview-text"></p><p id="preview-codes" class="hint"></p></div>
+        </div>
+        <form id="product-form" class="form">
+          <div class="field"><label for="f-name">Name</label><input id="f-name" required maxlength="80" placeholder="Ketchup" autocomplete="off" /></div>
+          <div class="field"><label for="f-note">Spoken note (optional)</label><input id="f-note" maxlength="200" placeholder="Keep in the fridge once opened" autocomplete="off" aria-describedby="f-note-hint" />
+            <p id="f-note-hint" class="hint">Read after the name, as you write it. The app never adds advice of its own.</p></div>
+          <fieldset class="field"><legend>Container</legend>
+            <div class="choice" role="radiogroup">
+              <label><input type="radio" name="container" value="box" checked /><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 8l8-4 8 4v9l-8 4-8-4z M4 8l8 4 8-4 M12 12v9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span>Box</span></label>
+              <label><input type="radio" name="container" value="bottle" /><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 2h4v4c0 1.5 3 2.5 3 5v10a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V11c0-2.5 3-3.5 3-5z M7 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span>Bottle</span></label>
+              <label><input type="radio" name="container" value="small" /><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 8h12v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z M5 4h14v4H5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span>Small item</span></label>
+            </div>
+          </fieldset>
+          <div class="row">
+            <div class="field grow"><label for="f-size">Sticker size</label>
+              <select id="f-size"><option value="25">25 mm (boxes, cans)</option><option value="20">20 mm (bottles, jars)</option><option value="15">15 mm (spice jars, caps)</option></select></div>
+            <div id="f-diameter-field" class="field grow" hidden><label for="f-diameter">Bottle diameter (mm)</label><input id="f-diameter" type="number" min="15" max="150" value="50" inputmode="numeric" /></div>
           </div>
-        </fieldset>
-        <div class="row">
-          <div class="field grow"><label for="f-size">Sticker size</label>
-            <select id="f-size"><option value="25">25 mm (boxes, cans)</option><option value="20">20 mm (bottles, jars)</option><option value="15">15 mm (spice jars, caps)</option></select></div>
-          <div id="f-diameter-field" class="field grow" hidden><label for="f-diameter">Bottle diameter (mm)</label><input id="f-diameter" type="number" min="15" max="150" value="50" inputmode="numeric" /></div>
-        </div>
-        <div class="preview" aria-hidden="true"><div id="preview"></div><p id="preview-text" class="hint"></p></div>
-        <div class="row">
-          <button type="submit" class="primary">Save and generate voice</button>
-          <button id="btn-listen" type="button">Listen</button>
-          <button id="btn-delete" type="button" class="danger">Delete</button>
-          <button id="btn-close" type="button">Close</button>
-        </div>
-        <p id="editor-status" class="status" role="status" aria-live="polite"></p>
-      </form>
-    </section>
+          <div class="actions">
+            <button type="submit" class="primary">Save and generate voice</button>
+            <button id="btn-listen" type="button"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 8v4h3l4 3V5L6 8z M13 7.5a3.5 3.5 0 0 1 0 5 M15.5 5a7 7 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Listen</button>
+          </div>
+          <p id="editor-status" class="status" role="status" aria-live="polite"></p>
+        </form>
+      </aside>
 
-    <section id="pair" class="card" aria-labelledby="pair-title" hidden>
-      <h2 id="pair-title" tabindex="-1">Pair the phone</h2>
-      <p>Scan this code once with the phone of the person you help. After that, every product you save or delete here reaches their phone by itself.</p>
-      <div class="qr-wrap"><img id="qr" alt="QR code that pairs the phone with this desk" width="280" height="280" /></div>
-      <p class="hint">Anyone who scans this code can read your list. Unpair if the phone is lost.</p>
-      <div class="row"><button id="btn-pair-close" type="button">Done</button></div>
-    </section>
+      <aside id="pair" class="panel" aria-labelledby="pair-title" hidden>
+        <div class="panel-head"><h2 id="pair-title" tabindex="-1">Pair the phone</h2></div>
+        <p>Scan this code once with the phone of the person you help. Every product you save or delete here then reaches their phone by itself.</p>
+        <div class="qr-wrap"><img id="qr" alt="QR code that pairs the phone with this desk" width="280" height="280" /></div>
+        <p class="hint">Anyone who scans this code can read your list. Unpair if the phone is lost.</p>
+        <div class="actions"><button id="btn-pair-close" type="button" class="primary">Done</button></div>
+      </aside>
+    </div>
   </main>
   <script type="module" src="./src/helper.ts"></script>
 </body>

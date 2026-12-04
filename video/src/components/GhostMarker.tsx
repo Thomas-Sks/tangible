@@ -31,8 +31,8 @@ const markerBlack = (id: number, r: number, c: number) => {
  * morphAt: frame (scene-relative) where the morph starts; omit to stay a marker.
  * float: once a ghost, bob gently.
  */
-export const GhostMarker: React.FC<{ id?: number; size?: number; morphAt?: number; frames?: number; float?: boolean; glow?: boolean; style?: React.CSSProperties }> = ({
-  id = 7, size = 240, morphAt, frames = 22, float = true, glow = true, style,
+export const GhostMarker: React.FC<{ id?: number; size?: number; morphAt?: number; frames?: number; float?: boolean; glow?: boolean; color?: string; style?: React.CSSProperties }> = ({
+  id = 7, size = 240, morphAt, frames = 22, float = true, glow = true, color = theme.accent, style,
 }) => {
   const frame = useCurrentFrame();
   const m = morphAt === undefined ? 0 : interpolate(frame - morphAt, [0, frames], [0, 1], { ...clamp, easing: ease.expoOut });
@@ -56,14 +56,14 @@ export const GhostMarker: React.FC<{ id?: number; size?: number; morphAt?: numbe
         const fromOn = markerBlack(id, r, c);
         const g = GHOST[r][c];
         const toOn = g === 1;
-        // Marker cell: black on paper. Ghost cell: bone/violet glow; eyes hollow.
+        // Marker cell: black on paper. Ghost cell: `color` (violet by default) with glow; eyes hollow.
         const on = fromOn ? 1 - k + (toOn ? k : 0) : toOn ? k : 0;
-        const color = k < 0.5 ? '#0b0616' : g === 1 ? theme.text : 'transparent';
+        const fill = k < 0.5 ? theme.canvas : g === 1 ? color : 'transparent';
         const lift = Math.sin(k * Math.PI) * -cell * 0.6;
         return (
           <div key={i} style={{
             position: 'absolute', left: quiet + c * cell, top: quiet + r * cell + lift, width: cell + 0.5, height: cell + 0.5,
-            background: color, opacity: on, transform: `scale(${0.85 + 0.15 * on})`,
+            background: fill, opacity: on, transform: `scale(${0.85 + 0.15 * on})`,
             boxShadow: k > 0.5 && g === 1 && glow ? `0 0 ${cell * 0.5}px ${theme.accent}` : undefined,
           }} />
         );

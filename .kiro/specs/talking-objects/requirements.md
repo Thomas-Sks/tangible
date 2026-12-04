@@ -52,7 +52,7 @@ A blind or low-vision person wearing smart glasses (or a phone on a head/chest s
 ## Design
 - Professional light theme: white and soft grey surfaces, one blue accent, system font, generous spacing, WCAG 2.2 AA contrast, large touch targets. No decoration that carries meaning.
 - User app: screen-reader first, one big "Start listening" button, the last announcement as large text.
-- Helper desk: product list, product form with live layout preview, print page, voice preview, "Pair the phone" with QR, sync state, "Unpair".
+- Helper desk: three setup steps (add products, print the stickers, pair the phone) with their state; products as tiles showing the container with its real sticker codes, voice and print state; side editor with a live illustration of the codes that will be printed; pairing QR in the same panel.
 
 ## Anti-overfitting check
 - New core option: `focus.maxDistance` (metres), off by default. Second use: museum labels read at a set distance. Existing tests must pass unchanged.

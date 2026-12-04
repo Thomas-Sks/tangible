@@ -46,8 +46,8 @@ export default function Scene(_: SceneProps) {
         </div>
 
         {/* Connector. */}
-        <div style={{ position: 'absolute', left: 959, top: 280, width: 2, height: 96 * link, background: theme.line }} />
-        <div style={{ position: 'absolute', left: 952, top: 368, width: 16, height: 16, borderRadius: 8, background: theme.line, transform: `scale(${link})`, opacity: link }} />
+        <div style={{ position: 'absolute', left: 959, top: 280, width: 2, height: 96 * link, background: theme.muted, opacity: 0.6 }} />
+        <div style={{ position: 'absolute', left: 952, top: 368, width: 16, height: 16, borderRadius: 8, background: theme.muted, transform: `scale(${link})`, opacity: link }} />
 
         {/* Front: the high-level event. */}
         <div style={{ position: 'absolute', left: 0, right: 0, top: 400, display: 'flex', justifyContent: 'center' }}>
