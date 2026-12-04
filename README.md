@@ -56,6 +56,19 @@ Start your own app from Kiro (or any MCP client) with the tool `scaffold_app`, t
 panel and session recorder (keys T and R), offline support, and a spec in `.kiro/specs/<name>`. Print markers from the
 devtools page or with `generate_marker_sheet`, at 100 %, and measure one: its side in metres is `size` in the registry.
 
+## Run the two apps locally
+
+The live demos above need nothing installed. To run them from the source (a laptop webcam works on `localhost`;
+phones only allow the camera over HTTPS, so use the live links on a phone):
+
+| App | Command | Notes |
+|---|---|---|
+| Monster Mash | `pnpm game` | Fully local. Print the cards with `pnpm game:cards`. For the phone-as-camera mode, also run the local relay: `pnpm --filter @tangible/source-phone signaling`. |
+| Talking Objects | `VITE_TALKING_API=https://uu3hnpmm6d.execute-api.eu-north-1.amazonaws.com pnpm --filter @tangible-app/talking-objects dev` | Open `http://localhost:5173/helper.html` (helper desk) and `http://localhost:5173/index.html` (user). Pairing and the ElevenLabs voice use the deployed API, which accepts `localhost:5173` (the dev server is pinned to that port). Without `VITE_TALKING_API`, products and stickers still work and the device voice is used, but the phone cannot be paired. |
+
+The optional AWS stack (site, phone relay, Talking Objects API) is described in `infra/README.md` and deployed with
+`pnpm deploy`.
+
 ## How it is built
 
 ```
