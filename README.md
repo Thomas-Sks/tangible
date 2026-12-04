@@ -61,6 +61,10 @@ Declare its side, in metres, as `size` in the registry.
 - **In this repository:** the `tangible` MCP server is declared in `.kiro/settings/mcp.json` (`pnpm -s mcp`), so the tools work as soon as the folder is opened in Kiro, after `pnpm install`. Read-only tools are auto-approved; tools that write files ask first. `AGENTS.md`, the steering (`fileMatch` docs load when you edit `apps/**` or `fixtures/**`) and the hooks load by themselves.
 - **As a Power in a new project:** the template is used by cloning it (the packages are not published to npm, on purpose for now). Clone it, run `pnpm install`, export `TANGIBLE_ROOT=/path/to/the/clone` (in the IDE, also add `TANGIBLE_ROOT` to the "Mcp Approved Env Vars" setting), then install the Power from the `power/` folder. New apps are created inside the clone with `scaffold_app`, so they use the workspace packages.
 
+## Does the template help? (one measured run)
+
+The same task, "flip a card to turn a page", given to two fresh agents. The judge was a hidden acceptance test that neither agent saw. With the template, the solution passed 9/9 in 43 lines, using the core's `faceChanged`. Without it, the solution passed 8/9 in 74 lines with four guessed thresholds: a face seen at 80 degrees or 3 m turned the page. Details, limits and how to re-run are in `eval/page-turner/`.
+
 ## Rules that keep it a skeleton
 
 - The core has no application vocabulary. `pnpm lint:vocab` enforces a deny-list.
