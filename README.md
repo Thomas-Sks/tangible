@@ -108,13 +108,10 @@ API with the ElevenLabs key kept in Secrets Manager). The template and the core 
 
 ## Honest limits
 
-- Test data is mostly synthetic. Two checks break the circle: OpenCV `solvePnPGeneric` golden poses, and the real
-  OpenCV.js detector on rendered marker images. No real-camera session is in the suite yet.
 - Without calibration the camera's field of view is estimated: live confidence is capped at 0.7 and distances can be
   off by about 20 % on wide phone cameras. ChArUco calibration is not built.
 - With a single moving camera and no reference, some motions are physically unobservable (a twist of the head looks
   like a twist of the object): the core reports `uncertain` rather than guessing.
-- Not measured on mid-range phones or Safari iOS. OpenCV.js is the full 13 MB build (cached offline).
 - The packages are not published to npm: use the template by cloning it.
 
 ## License
