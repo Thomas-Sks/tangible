@@ -1,6 +1,7 @@
 // Talking Objects backend (public demo, no login). Each helper session gets a list id + a write key derived from a
 // server secret (HMAC), so sessions never see each other. The phone reads with the id only. ElevenLabs key stays here;
 // voice needs a valid session and is capped per day (DAILY_CHARS) so the public demo cannot drain the account.
+// Voices are always English (language_code "en"; needs a v2.5 model such as eleven_turbo_v2_5, not multilingual_v2).
 const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = require("@aws-sdk/client-s3")
 const { SecretsManagerClient, GetSecretValueCommand } = require("@aws-sdk/client-secrets-manager")
 const crypto = require("crypto")
@@ -36,7 +37,7 @@ exports.handler = async (e) => {
       if (!(await spend(text.length))) return res(429, { error: "daily-limit" })
       const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(c.voiceId)}?output_format=mp3_44100_64`, {
         method: "POST", headers: { "xi-api-key": c.elevenlabsKey, "content-type": "application/json" },
-        body: JSON.stringify({ text, model_id: c.modelId || "eleven_multilingual_v2" }),
+        body: JSON.stringify({ text, model_id: c.modelId || "eleven_turbo_v2_5", language_code: "en" }),
       })
       if (!r.ok) return res(502, { error: "voice-failed", status: r.status })
       return res(200, { audio: Buffer.from(await r.arrayBuffer()).toString("base64") })

@@ -9,7 +9,7 @@
 - [x] 7. User app: pairing link, silent sync (30 s, foreground, online, ETag), IndexedDB, stored audio with device-voice fallback, light theme
 - [x] 8. E2E: helper pairs -> new product reaches the phone silently -> user hears the product; update while listening; unpair; axe WCAG 2.2 AA on every screen
 - [ ] 9. Deploy the stack (new routes) and both apps; live test of the list routes
-- [x] 10. ElevenLabs configured (voice Alice, eleven_multilingual_v2); generation verified live end to end
+- [x] 10. ElevenLabs configured (voice Sarah, eleven_turbo_v2_5, English enforced); generation verified live end to end
 - [ ] 11. Real phone on a strap: readable distance for 15, 20, 25 mm stickers
 - [ ] 12. Glasses bridge (native app around the Device Access Toolkit): not built, no hardware
 - [ ] 13. Manual VoiceOver and TalkBack passes

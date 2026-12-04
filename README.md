@@ -69,7 +69,7 @@ A sighted helper (a relative, a carer, a pharmacist) prepares everyday things on
 
 - Helper desk: https://djgptdc7lb9td.cloudfront.net/talking-objects/helper.html (public demo, no login: every visitor gets a separate session; ElevenLabs voices are capped at 20,000 characters a day, then the device voice is used)
 - User: https://djgptdc7lb9td.cloudfront.net/talking-objects/index.html
-- Voice: ElevenLabs "Alice" (configured). Change it with `node infra/talking-voice.mjs set <elevenlabs-key> <voice-id>`
+- Voice: ElevenLabs "Sarah", English only (`eleven_turbo_v2_5` with `language_code: "en"`). Change it with `node infra/talking-voice.mjs set <elevenlabs-key> <voice-id>`
 
 ## Monster Mash (card game)
 

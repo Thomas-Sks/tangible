@@ -1,8 +1,10 @@
 // Tangible (Kiroween): tokens from apps/card-game/src/style.css (night, ghost, pumpkin, bone).
 import { loadFont as loadDisplay } from '@remotion/google-fonts/InterTight';
 import { loadFont as loadBody } from '@remotion/google-fonts/Inter';
+import { loadFont as loadSpooky } from '@remotion/google-fonts/Creepster';
 
 const display = loadDisplay('normal', { weights: ['400', '500', '600'], subsets: ['latin'] });
+const spooky = loadSpooky('normal', { weights: ['400'], subsets: ['latin'] });
 const body = loadBody('normal', { weights: ['400', '500', '600'], subsets: ['latin'] });
 
 export const theme = {
@@ -36,6 +38,8 @@ export const theme = {
   maxWeight: 600,
   fontDisplay: display.fontFamily,
   fontBody: body.fontFamily,
+  // Creepster: only for the word "Kiroween" (once in the video).
+  fontSpooky: spooky.fontFamily,
   // Display tracking by size (design system rule)
   tracking: (px: number) => (px >= 64 ? '-0.05em' : px >= 32 ? '-0.04em' : '-0.02em'),
 } as const;

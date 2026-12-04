@@ -25,7 +25,7 @@ A blind or low-vision person wearing smart glasses (or a phone on a head/chest s
 - P4. Print page: exact-size PDF with cut lines, a white quiet zone around each code, the product name printed outside the code, the layout instructions (which face, wrap direction), and a 20 mm check square to measure before printing everything. Matte vinyl labels are recommended for bottles and damp surfaces.
 
 ## Voice
-- V-1. WHEN the helper saves a product, THE SYSTEM SHALL generate its announcement audio ("name. note") with ElevenLabs through the backend, and store it with the product.
+- V-1. WHEN the helper saves a product, THE SYSTEM SHALL generate its announcement audio ("name. note") with ElevenLabs through the backend, always in English, and store it with the product.
 - V-2. THE ElevenLabs key SHALL stay in the backend (AWS Secrets Manager). The voice endpoint SHALL require a valid helper session and SHALL stop at a daily character budget (public demo: 20,000 characters), after which the device voice is used.
 - V-3. WHEN no audio is available (voice not configured, generation failed), THE APP SHALL use the device voice for the same text.
 - V-4. During use, THE APP SHALL play stored audio only: nothing is sent to ElevenLabs when the user picks up an object, and use works offline.

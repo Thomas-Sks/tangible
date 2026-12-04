@@ -1,0 +1,8 @@
+{"version":1,"dictionary":"DICT_4X4_50",
+ "objects":[{"id":"p1","markers":[{"id":1,"size":0.04}]},{"id":"p2","markers":[{"id":2,"size":0.04}]},{"id":"p3","markers":[{"id":3,"size":0.04}]}],
+ "references":[{"id":"board","markers":[{"id":10,"size":0.06}],
+   "surfaces":[{"id":"grid","pose":{"position":[0.25,0.1,0],"rotation":[0,0,0,1]},"size":[0.6,0.3],"contactDistance":0.015}],
+   "zones":[{"id":"s1","shape":"box","center":[0.15,0.05,0],"halfExtents":[0.03,0.03,0.05]},
+            {"id":"s2","shape":"box","center":[0.15,0.15,0],"halfExtents":[0.03,0.03,0.05]},
+            {"id":"s3","shape":"box","center":[0.35,0.15,0],"halfExtents":[0.03,0.03,0.05]},
+            {"id":"s4","shape":"box","center":[0.35,0.05,0],"halfExtents":[0.03,0.03,0.05]}]}]}
