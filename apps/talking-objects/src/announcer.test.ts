@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { PHRASES } from "./phrases.js"
-import { head, held, listen, PHONE, product, standing } from "./testing.js"
+import { head, held, listen, PHONE, pickUp, product, standing } from "./testing.js"
 
 const used = new Set<number>()
 const doliprane = product("Doliprane 1000", "box", used, { note: "Morning and evening" })
@@ -21,14 +21,14 @@ describe("Talking Objects with the glasses camera (504 x 896)", () => {
     })
     it(`turning a bottle in the hand says it once (band of stickers around it)${tag}`, async () => {
       const cam = head()
-      const r = await listen(all, { [syrup.id]: held(cam, [{ t: 0, at: HAND }, { t: 1500, at: HAND }, { t: 4500, at: HAND, turnDeg: 200 }]) }, cam, 6000, { realism })
+      const r = await listen(all, { [syrup.id]: held(cam, [...pickUp(500, HAND), { t: 2200, at: HAND }, { t: 5200, at: HAND, turnDeg: 200 }]) }, cam, 6500, { realism })
       expect(texts(r)).toEqual(["Cough syrup"])
     })
   }
 
   it("a small vial with a 15 mm sticker on the cap is read when held close", async () => {
     const cam = head()
-    const r = await listen(all, { [drops.id]: held(cam, [{ t: 0, at: [0, 0.06, 0.24] }]) }, cam, 3000)
+    const r = await listen(all, { [drops.id]: held(cam, pickUp(500, [0, 0.06, 0.24])) }, cam, 3500)
     expect(texts(r)).toEqual(["Eye drops"])
   })
 
@@ -48,14 +48,29 @@ describe("Talking Objects with the glasses camera (504 x 896)", () => {
 
   it("two products held together: both names, never one alone", async () => {
     const cam = head()
-    const r = await listen(all, { [doliprane.id]: held(cam, [{ t: 0, at: [-0.06, 0.1, 0.32] }]), [ibuprofen.id]: held(cam, [{ t: 0, at: [0.07, 0.1, 0.32] }]) }, cam, 3000)
+    const r = await listen(all, { [doliprane.id]: held(cam, pickUp(500, [-0.06, 0.1, 0.32], [-0.08, 0.25, 0.6])), [ibuprofen.id]: held(cam, pickUp(500, [0.07, 0.1, 0.32], [0.12, 0.25, 0.6])) }, cam, 3500)
     expect(texts(r)).toEqual([PHRASES.two(["Doliprane 1000", "Ibuprofen 400"])])
   })
 
   it("putting it down and picking it up again later says it again", async () => {
     const cam = head()
-    const r = await listen(all, { [doliprane.id]: held(cam, [{ t: 0, at: HAND }], [[0, 2000], [5000, 8000]]) }, cam, 8000)
+    // Picked up, put back on the table (out of view), picked up again.
+    const r = await listen(all, { [doliprane.id]: held(cam, [...pickUp(300, HAND), { t: 1800, at: HAND }, { t: 5000, at: [0.05, 0.25, 0.6] }, { t: 5100, at: [0.05, 0.25, 0.6] }, { t: 5800, at: HAND }], [[0, 2000], [5000, 8500]]) }, cam, 8500)
     expect(texts(r)).toEqual(["Doliprane 1000. Morning and evening", "Doliprane 1000. Morning and evening"])
+  })
+
+  it("only what is picked up: a product lying within reach is not announced until it is lifted towards the user", async () => {
+    const cam = head()
+    // Lying 36 cm away (within reach, centred, well detected) for 4 s, then lifted 14 cm closer.
+    const r = await listen(all, { [doliprane.id]: held(cam, [{ t: 0, at: [0, 0.12, 0.36] }, { t: 4000, at: [0, 0.12, 0.36] }, { t: 4600, at: [0, 0.08, 0.22] }]) }, cam, 6500)
+    expect(r.said.map((s) => [s.text, s.t >= 4000])).toEqual([["Doliprane 1000. Morning and evening", true]])
+  })
+
+  it("looking at products lying close by without picking them up says nothing", async () => {
+    const cam = head([{ t: 0, yawDeg: -12 }, { t: 5000, yawDeg: 12 }, { t: 9000, yawDeg: 0 }])
+    const near = (at: [number, number, number]) => held(head(), [{ t: 0, at }]) // fixed relative to the start view
+    const r = await listen(all, { [doliprane.id]: near([-0.06, 0.12, 0.34]), [ibuprofen.id]: near([0.06, 0.12, 0.35]) }, cam, 9000)
+    expect(r.said).toEqual([])
   })
 
   it("nothing said for 20 s while looking around: a soft 'listening' sound", async () => {

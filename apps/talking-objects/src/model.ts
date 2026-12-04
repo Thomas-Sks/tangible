@@ -91,11 +91,8 @@ export const cameraConfig = { mobility: "mobile", reference: "none" } as const
  * "Within reach and held" (U1), as core configuration: any sticker size, at most 45 cm away, in the lower-central
  * part of the view where the hands are, stable 300 ms.
  */
-/**
- * "In the hand" distance. 0.6 m: arm's length with margin, because without calibration the phone's field of view is
- * estimated and distances can read about 20 % too long on wide phone cameras. A shelf (1 m and more) stays out.
- */
-export const REACH_M = 0.6
+/** "In the hand" distance: 40 cm. */
+export const REACH_M = 0.4
 export const coreThresholds = {
   // Small stickers on a low-resolution glasses stream: a 20-25 mm code is 25-35 px, which ArucoDetector reads reliably.
   confidence: { ramps: { sidePx: [12, 28] as [number, number], cosGrazing: [0.15, 0.5] as [number, number] } },

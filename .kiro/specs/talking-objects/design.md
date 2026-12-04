@@ -31,7 +31,7 @@ One helper desk serves one person. The deployment is a public demo: there is no 
 ## 3. Modules (`apps/talking-objects/src`)
 | Module | Role |
 |---|---|
-| `model.ts` | Zod schemas (product, kit), sticker count and `layout()` per container, registry builder, core thresholds (`REACH_M` 0.6) |
+| `model.ts` | Zod schemas (product, kit), sticker count and `layout()` per container, registry builder, core thresholds (`REACH_M` 0.4) |
 | `print.ts` | Sticker sheet: exact-size codes, quiet zone, cut lines, product name, 20 mm check square |
 | `api.ts` | `createSession`, `generateVoice`, `pushList`, `deleteList`, `fetchList`, `voiceStatus` (base URL from `VITE_TALKING_API`) |
 | `db.ts` | Small IndexedDB key-value store |
@@ -50,7 +50,7 @@ Marker ids come from `DICT_4X4_250` and are allocated by the app, never typed by
 
 ## 5. "Only what is in the hand"
 Handled by core focus settings, not by app geometry:
-- `focus.maxDistance = 0.6 m`, `focus.minSize = 0`.
+- `focus.maxDistance = 0.4 m`; the announcer adds "picked up" (came 10 cm closer within 2.5 s), `focus.minSize = 0`.
 - `focus.zone`: x [0.15, 0.85], y [0.15, 1] (the lower-central part of a head camera view, where hands are).
 - `focus.stableMs = 300`, `unfocusMs = 400`.
 - `confidence.ramps.sidePx = [12, 28]` so 15–20 mm stickers at arm's length keep enough confidence.

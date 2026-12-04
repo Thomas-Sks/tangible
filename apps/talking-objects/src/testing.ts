@@ -40,6 +40,11 @@ export function held(camera: PoseFn, keys: readonly Hold[], present?: Array<[num
     return c && l ? pose.compose(c, l) : null
   }
 }
+/** Where a product rests before being picked up, in camera coordinates: on the table, low in view, ~65 cm away. */
+export const TABLE: Vec3 = [0.05, 0.25, 0.6]
+/** Keyframes of a pick-up: resting on the table until `t`, in the hand at `at` 700 ms later. */
+export const pickUp = (t: number, at: Vec3, from: Vec3 = TABLE): Hold[] => [{ t: 0, at: from }, { t, at: from }, { t: t + 700, at }]
+
 /** Object standing in the room, front facing -y (toward a viewer at the origin). */
 export const standing = (at: Vec3): PoseFn => () => ({ position: at, rotation: quat.fromAxisAngle([1, 0, 0], Math.PI / 2) })
 
