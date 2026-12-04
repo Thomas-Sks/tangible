@@ -1,0 +1,31 @@
+# AGENTS.md
+
+Tangible is a template for web apps driven by printed ArUco markers: a pure TypeScript core turns marker corners into high-level events (`focus`, `rotated`, `near`, `placedOn`, ...), kit packages connect cameras, replay and 3D, and two apps prove it (`apps/card-game`, `apps/talking-objects`). Detailed rules live in `.kiro/steering/`; this file is the short version for any coding agent.
+
+## Before you change anything
+- Run `pnpm check` (typecheck, architecture and vocabulary lint, all tests). It must stay green.
+- Test first: write the replay test or unit test that fails, then the code.
+- English everywhere (code, docs, UI text).
+
+## Hard rules
+- `packages/core` imports only `zod`. No DOM, no timers, no `Date.now()`, no `Math.random()`: all time goes through the `Clock` port. Same fixture in, same events out.
+- No application words in the core (no card, medicine, table, voice...). `pnpm lint` enforces a deny-list.
+- Something goes into the core or a kit package only if two different use cases need it; otherwise it stays in the app.
+- Ghost use-case tests (`fixtures/scenes/ghost-*`) must pass without being edited. If one fails, fix the core, not the test.
+- Never invent events: when unsure, the core emits `uncertain` or `ambiguous`.
+- Never weaken dependency-cruiser rules or lints to make a change pass.
+
+## Where things are
+| Need | Look at |
+|---|---|
+| Events, thresholds, what is observable | `.kiro/steering/events.md`, `EVENT_CATALOG` in `packages/core/src/domain/events/catalog.ts` |
+| Public API (createTangible, ports, replay) | `.kiro/steering/api.md` |
+| Registry, zones, surfaces, test scenes, app audio pattern | `.kiro/steering/app-building.md` |
+| Worked recipes (zone triggers a sound, pick-up announces, flip, knob...) | `power/skills/recipes/SKILL.md` |
+| A new app | MCP tool `scaffold_app`, then `power/skills/build-tangible-app/SKILL.md` |
+| A new camera or detection source | `power/skills/add-detection-source/SKILL.md` and `detectionInputContract` |
+| Why an event fired or not | MCP tool `explain_events` on a recorded or synthetic fixture |
+| Frames, OpenCV vs Three.js axes, Safari | `.kiro/steering/pitfalls.md`, `.kiro/steering/camera.md` |
+
+## Commands
+`pnpm check` · `pnpm test` · `pnpm lint` · `pnpm fixtures:update` (regenerate fixtures from scenes) · `pnpm replay <fixture.jsonl> <registry.json>` · `pnpm e2e` · `pnpm mcp` · `pnpm --filter @tangible/devtools dev` (live page, replays recordings in real time).

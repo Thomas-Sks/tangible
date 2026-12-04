@@ -12,6 +12,8 @@ import type { Registry, Surface, Zone } from "../domain/registry/registry.js"
 import type { DetectionFrame, MotionSample } from "../ports/in/detection-input.js"
 
 const CAMERA = "camera"
+/** Below this horizontal share of gravity in the object frame (sin 25 deg), the object counts as lying flat. */
+const FLAT_G = 0.42
 const finite = (...xs: readonly number[]) => xs.every(Number.isFinite)
 const validFrame = (f: DetectionFrame): boolean => {
   const k = f.intrinsics
@@ -36,9 +38,15 @@ class Track {
   frame: string | null = null
   lastFramePose: Pose | null = null
   recent: { t: number; pos: Vec3; rot: Pose["rotation"] }[] = []
-  baseline: { pos: Vec3; rot: Pose["rotation"]; incl: number | null } | null = null
+  /**
+   * Reference pose for moved/rotated/tilted. `g`: gravity in the object frame when the camera is mobile and gravity is
+   * known (turns relative to gravity). `settled`: false until the first stable frame when the camera is mobile, so a
+   * reference is never taken while the head is still moving.
+   */
+  baseline: { pos: Vec3; rot: Pose["rotation"]; incl: number | null; g: Vec3 | null; settled: boolean } | null = null
   /** Step mode: orientation at the previous frame, cumulative twist (deg) and current notch. */
   stepRot: Pose["rotation"] | null = null
+  stepG: Vec3 | null = null
   twistTotal = 0
   notch = 0
   face = { cur: null as string | null, cand: null as string | null, since: 0 }
@@ -61,6 +69,7 @@ class Track {
     this.recent = []
     this.baseline = null
     this.stepRot = null
+    this.stepG = null
     this.twistTotal = 0
     this.notch = 0
     this.face = { cur: null, cand: null, since: 0 }
@@ -301,7 +310,7 @@ export class Engine {
         // Keep the pre-loss orientation as the rotation baseline: a turn made while hidden still counts.
         // Only when the same face is visible (a flip is reported by faceChanged instead).
         const sameFace = !lost.face || lost.face === this.dominantFace(id, obs)
-        if (sameFace) { tr.baseline = { ...tr.baseline!, rot: lost.rot }; tr.stepRot = lost.rot; tr.twistTotal = lost.twistTotal; tr.notch = lost.notch }
+        if (sameFace) { tr.baseline = { ...tr.baseline!, rot: lost.rot, g: this.gravityIn(lost.rot) }; tr.stepRot = lost.rot; tr.stepG = this.gravityIn(lost.rot); tr.twistTotal = lost.twistTotal; tr.notch = lost.notch }
       }
       this.emit("appear", t, conf, { object: id })
     }
@@ -323,7 +332,8 @@ export class Engine {
 
   private rebase(tr: Track, p: Pose): void {
     tr.stepRot = null // orientations from another frame are not comparable
-    tr.baseline = { pos: p.position, rot: p.rotation, incl: this.inclination(p) }
+    tr.stepG = null
+    tr.baseline = { pos: p.position, rot: p.rotation, incl: this.inclination(p), g: this.gravityIn(p.rotation), settled: !this.unstableFrame() }
     tr.recent = []
     tr.lastFramePose = p
   }
@@ -348,6 +358,11 @@ export class Engine {
   }
 
   /** Angle in degrees between the object's own z axis and the up direction. */
+  /** Gravity in the object frame, only when the camera is mobile without a reference and gravity is known. */
+  private gravityIn(rot: Pose["rotation"]): Vec3 | null {
+    return this.unstableFrame() && this.gravity ? quat.rotate(quat.conjugate(rot), vec3.normalize(this.gravity)) : null
+  }
+
   private inclination(p: Pose): number | null {
     const up = this.up()
     if (!up) return null
@@ -381,23 +396,32 @@ export class Engine {
   private detectMotion(id: string, tr: Track, p: Pose, stable: boolean, conf: number, confRot: number, amb: number, t: number): void {
     const b = tr.baseline!
     if (!this.absolute) { tr.baseline = { ...b, pos: p.position } }
-    const twistOf = (from: Pose["rotation"]) => {
+    const gNow = this.gravityIn(p.rotation)
+    const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+    const twistOf = (from: Pose["rotation"], fromG: Vec3 | null) => {
       const rel = quat.mul(quat.conjugate(from), p.rotation)
-      const tw = 2 * Math.atan2(rel[2], rel[3])
-      return { rel, twistDeg: Math.atan2(Math.sin(tw), Math.cos(tw)) * RAD }
+      if (gNow && fromG) {
+        // Mobile camera with gravity: measure the turn about the object's own axis against gravity, which head
+        // turns and tilts do not change. For an object lying flat it is unobservable (a turn of the head about
+        // the vertical looks the same): report no twist rather than guess.
+        if (Math.hypot(gNow[0], gNow[1]) < FLAT_G || Math.hypot(fromG[0], fromG[1]) < FLAT_G) return { rel, twistDeg: 0 }
+        return { rel, twistDeg: -wrap(Math.atan2(gNow[1], gNow[0]) - Math.atan2(fromG[1], fromG[0])) * RAD }
+      }
+      return { rel, twistDeg: wrap(2 * Math.atan2(rel[2], rel[3])) * RAD }
     }
     if (this.th.rotated.mode === "step") {
       // Notches every angleDeg of twist about the object's own z axis, like a dial. A notch is reached at `notchAt` of
       // the spacing (hysteresis, default 75 %), so a quarter turn back always returns to the previous notch.
-      if (tr.stepRot) tr.twistTotal += twistOf(tr.stepRot).twistDeg
+      if (tr.stepRot) tr.twistTotal += twistOf(tr.stepRot, tr.stepG).twistDeg
       tr.stepRot = p.rotation
+      tr.stepG = gNow
       const step = this.th.rotated.angleDeg
       const at = this.th.rotated.notchAt
       const dir = tr.twistTotal > (tr.notch + at) * step ? 1 : tr.twistTotal < (tr.notch - at) * step ? -1 : 0
       if (dir !== 0 && this.gate("rotated", id, confRot, amb, t)) {
         tr.notch += dir
         this.emit("rotated", t, confRot, { object: id, angleDeg: step, axis: [0, 0, dir], twistDeg: dir * step, frame: this.frameId })
-        tr.baseline = { ...tr.baseline!, rot: p.rotation }
+        tr.baseline = { ...tr.baseline!, rot: p.rotation, g: gNow }
       }
     }
     if (!stable) return
@@ -408,8 +432,9 @@ export class Engine {
         tr.baseline = { ...tr.baseline!, pos: p.position }
       }
     }
+    if (!tr.baseline!.settled) tr.baseline = { ...tr.baseline!, rot: p.rotation, g: gNow, settled: true }
     if (this.th.rotated.mode === "settled") {
-      const { rel, twistDeg } = twistOf(tr.baseline!.rot)
+      const { rel, twistDeg } = twistOf(tr.baseline!.rot, tr.baseline!.g)
       // With a moving camera and no reference, a change of the object's tilt in the camera frame is
       // indistinguishable from the head turning. Only the twist about the object's own axis is reported.
       const ang = this.unstableFrame() ? Math.abs(twistDeg) : quat.angle(rel) * RAD
@@ -418,7 +443,7 @@ export class Engine {
         const axis: Vec3 = this.unstableFrame() ? [0, 0, Math.sign(twistDeg) || 1] : s < 1e-9 ? [0, 0, 1] : [rel[0] / s, rel[1] / s, rel[2] / s]
         const sign = this.unstableFrame() ? 1 : rel[3] < 0 ? -1 : 1
         this.emit("rotated", t, confRot, { object: id, angleDeg: ang, axis: vec3.scale(axis, sign), twistDeg, frame: this.frameId })
-        tr.baseline = { ...tr.baseline!, rot: p.rotation }
+        tr.baseline = { ...tr.baseline!, rot: p.rotation, g: gNow }
       }
     }
     const incl = this.inclination(p)

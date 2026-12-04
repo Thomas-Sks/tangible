@@ -51,7 +51,7 @@ Declare its side, in metres, as `size` in the registry.
 | `packages/three` | Anchors Three.js objects to tracked poses (OpenCV to Three.js conversion). |
 | `packages/motion-device` | Device motion as gravity in the camera frame. |
 | `packages/devtools` | Marker sheet PDF/SVG, debug overlay, live page, E2E. |
-| `packages/mcp` | MCP server: `list_events`, `validate_registry`, `register_object`, `generate_marker_sheet`, `synthesize_fixture`, `run_replay`, `scaffold_app`. |
+| `packages/mcp` | MCP server: `list_events`, `validate_registry`, `register_object`, `generate_marker_sheet`, `synthesize_fixture`, `run_replay`, `explain_events`, `scaffold_app`. |
 | `fixtures/` | Camera x marker matrix and ghost use cases (chess, shelf inventory, escape game, museum labels, chemistry cubes) as replay tests. |
 | `power/` | Kiro Power: manifest, MCP config, skills, synced steering. |
 | `.kiro/` | Steering, specs (core + app template), hooks. |

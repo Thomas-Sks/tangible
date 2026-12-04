@@ -31,7 +31,8 @@ print at 100% scale.
 ## Step 5: Write the behaviour test first
 Describe the gestures in `apps/<name>/src/scene.json` (camera path, keyframes, presence windows, occlusions).
 Run `pnpm vitest run apps/<name>`; it must fail for the new behaviour. Use `synthesize_fixture` + `run_replay` to
-inspect the exact events the core emits for your scene.
+inspect the exact events the core emits for your scene. If an expected event is missing, call `explain_events` with `event`.
+See skill `recipes` for six worked event-to-handler examples.
 
 ## Step 5b: Test like a real table
 Add `"realism": {}` to the scene (hand occlusion during fast turns, motion-blur dropouts) and keep the test green.

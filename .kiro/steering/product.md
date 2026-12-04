@@ -10,7 +10,7 @@ We do not sell "marker 7 detected". We sell "the object was picked up", "A is ne
 ## Hackathon context
 - Track: **Skeleton Crew** (a lean, flexible template, proven by two distinct applications).
 - Judging: Potential Impact, Technological Implementation (deep use of Kiro), Design (complete, polished, not a proof of concept), Innovation.
-- **Current scope: the skeleton/template only.** The two demo apps are designed later. Do not build app code now. Ghost-use-case replay tests (see `architecture.md`) are what prove versatility in the meantime.
+- **Current scope:** the template plus two demo apps built on it, `apps/card-game` (Monster Mash, fixed camera, 3D) and `apps/talking-objects` (head camera, audio only). New features go to the template only when a second use case needs them; ghost-use-case replay tests (see `architecture.md`) keep proving versatility beyond the two apps.
 
 ## Differentiators (keep visible in docs and naming)
 1. High-level physical interactions, not raw detections.
@@ -22,4 +22,8 @@ We do not sell "marker 7 detected". We sell "the object was picked up", "A is ne
 7. Near-zero cost: a browser and printed paper.
 
 ## Hard "no" list
-No hand/body/face tracking. No SLAM or markerless AR. No own ArUco detection (use OpenCV.js). No backend required. No image leaves the device, with one documented, opt-in exception: the phone-as-camera demo mode streams the phone's video directly to the user's own screen over the local network (WebRTC). The optional AWS relay only exchanges connection messages, never images. No invented events: when in doubt emit `uncertain` or `ambiguous`.
+No hand/body/face tracking. No SLAM or markerless AR. No own ArUco detection (use OpenCV.js). No invented events: when in doubt emit `uncertain` or `ambiguous`.
+
+**Backend:** the template and the core never need one; detection and events run in the browser. An app may add an optional backend for what cannot run on the device, and must keep working without it. Today: the AWS demo stack in `infra/` (static site; WebSocket relay for the card game's phone pairing; Talking Objects voice generation with the ElevenLabs key kept in Secrets Manager, and the shared product list of a paired phone).
+
+**Images never leave the device**, with one documented, opt-in exception: the phone-as-camera demo mode streams the phone's video directly to the user's own screen over the local network (WebRTC). The relay only exchanges connection messages. Talking Objects sends only the helper's typed text (name and note) to generate a voice, never images.

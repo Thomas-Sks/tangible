@@ -22,6 +22,25 @@ describe("replaySource", () => {
     expect(ticks).toEqual([250, 500, 750, 1000, 1250, 1500])
   })
 
+  it("paced playback waits the recorded gap between frames (scaled by speed) and delivers the same frames", async () => {
+    const waits: number[] = []
+    const got: number[] = []
+    const src = replaySource(fixture, new VirtualClock(), 0, { sleep: async (ms) => { waits.push(ms) }, speed: 2 })
+    src.subscribe((f) => got.push(f.t))
+    await src.start()
+    const ts = fixture.frames.map((f) => f.t)
+    expect(got).toEqual(ts)
+    expect(waits).toEqual(ts.map((t, i) => (i === 0 ? 0 : (t - ts[i - 1]!) / 2)))
+  })
+
+  it("paced playback stops between frames when stop() is called", async () => {
+    let n = 0
+    const src = replaySource(fixture, undefined, 0, { sleep: async () => {} })
+    src.subscribe(() => { if (++n === 3) src.stop() })
+    await src.start()
+    expect(n).toBe(3)
+  })
+
   it("recordSource round-trips what it saw", async () => {
     const rec = recordSource(replaySource(fixture), fixture.header)
     rec.input.subscribe(() => {})

@@ -6,6 +6,7 @@ import {
 } from "@tangible/core"
 import { checkAll, parseJsonl, runFixture, sceneFromJson, synthesize, toJsonl, type Expectation } from "@tangible/core/testing"
 import { markerSheet } from "@tangible/devtools/sheet"
+import { explain } from "./explain.js"
 
 /** Where tools may write. Everything else (sources, package.json, .git, config) is read-only for agents. */
 export const WRITABLE = ["apps/", "fixtures/", "print/", "registries/", ".kiro/specs/"] as const
@@ -179,6 +180,22 @@ export function runReplay(ws: Workspace, i: { fixturePath: string; registryPath?
     events: run.events.map(brief),
     final: run.final.objects.map((o) => ({ id: o.id, present: o.present, focused: o.focused, face: o.face, surfaces: o.surfaces, zones: o.zones })),
   }
+}
+
+// ---- explain_events ------------------------------------------------------------------------------------------------
+
+export interface ExplainInput {
+  fixturePath: string; registryPath?: string | undefined; registry?: unknown
+  thresholds?: unknown; camera?: { mobility: "fixed" | "mobile"; reference: "none" | "marker" | "gravity" } | undefined
+  object?: string | undefined; event?: string | undefined; flushMs?: number | undefined
+}
+
+/** Per object: when it was visible, which events fired with their confidence, and why an expected event did not fire. */
+export function explainEvents(ws: Workspace, i: ExplainInput) {
+  const r = createRegistry(rawRegistry(ws, i))
+  if (!r.ok) return { ok: false as const, errors: r.errors }
+  const fixture = parseJsonl(ws.read(i.fixturePath))
+  return { ok: true as const, ...explain(fixture, r.registry, { thresholds: i.thresholds as never, camera: i.camera, object: i.object, event: i.event, flushMs: i.flushMs }) }
 }
 
 // ---- scaffold_app ------------------------------------------------------------------------------------------------

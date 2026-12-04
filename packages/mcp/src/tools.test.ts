@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, existsSync, cpSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
-import { generateMarkerSheet, listEvents, registerObject, runReplay, scaffoldApp, synthesizeFixture, validateRegistry, Workspace } from "./tools.js"
+import { explainEvents, generateMarkerSheet, listEvents, registerObject, runReplay, scaffoldApp, synthesizeFixture, validateRegistry, Workspace } from "./tools.js"
 
 const dir = mkdtempSync(join(tmpdir(), "tangible-mcp-"))
 const ws = new Workspace(dir)
@@ -85,5 +85,118 @@ describe("MCP tools", () => {
     scaffoldApp(ws, { name: "kept", preset: "egocentric", goal: "Other goal." })
     expect(readFileSync(join(dir, ".kiro/specs/kept/requirements.md"), "utf8")).toBe("existing spec")
     expect(() => scaffoldApp(ws, { name: "Bad Name", preset: "overhead", goal: "x" })).toThrow(/kebab-case/)
+  })
+})
+
+describe("explain_events", () => {
+  // The reference is turned 90 degrees about z: its x axis points along world +y. The zone is 0.1 m along the reference x axis.
+  const registry = {
+    version: 1,
+    objects: [{ id: "box", markers: [{ id: 1, size: 0.05 }] }],
+    references: [{ id: "ref", markers: [{ id: 0, size: 0.08 }], zones: [{ id: "slot", shape: "box", center: [0.1, 0, 0.03], halfExtents: [0.04, 0.04, 0.05] }] }],
+  }
+  const scene = (name: string, box: Array<{ t: number; position: [number, number, number] }>, extra: Record<string, unknown> = {}) => ({
+    name, camera: { mobility: "fixed", reference: "marker" }, durationMs: 4000,
+    cameraPath: [{ t: 0, eye: [0, 0, 0.6], target: [0, 0, 0], up: [0, 1, 0] }],
+    things: { ref: { keyframes: [{ t: 0, position: [-0.2, -0.1, 0], axis: [0, 0, 1], angleDeg: 90 }] }, box: { keyframes: box } },
+    ...extra,
+  })
+  // World offsets from the reference origin: reference-local (x, y, z) = world (-y, x, z) because of the 90 degree turn.
+  const outside: [number, number, number] = [-0.2, -0.2, 0.03] // reference-local (-0.1, 0, 0.03)
+  const inZone: [number, number, number] = [-0.2, 0, 0.03] // reference-local (0.1, 0, 0.03)
+  const worldSameNumbers: [number, number, number] = [-0.1, -0.1, 0.03] // ref + (0.1, 0, 0.03) in WORLD axes, not in the reference frame
+
+  const centred: [number, number, number] = [0, 0, 0.03]
+  const close = { cameraPath: [{ t: 0, eye: [0, 0, 0.4], target: [0, 0, 0], up: [0, 1, 0] }] }
+
+  const make = (name: string, box: Array<{ t: number; position: [number, number, number] }>, extra: Record<string, unknown> = {}) => {
+    synthesizeFixture(ws, { scene: scene(name, box, extra), registry, outPath: `fixtures/fx/${name}.jsonl` })
+    return `fixtures/fx/${name}.jsonl`
+  }
+
+  it("zone coordinates are in the frame of the reference's own axes (x along the marker, z out of the face)", () => {
+    const hit = explainEvents(ws, { fixturePath: make("zone-in", [{ t: 0, position: outside }, { t: 1000, position: outside }, { t: 1800, position: inZone }]), registry, event: "enterZone" })
+    expect(hit.ok && hit.objects[0]!.events).toEqual([expect.objectContaining({ name: "enterZone", zone: "slot", reference: "ref", object: "box" })])
+    expect(hit.ok && hit.objects[0]!.missing).toBeUndefined()
+    // Same numbers applied to the world axes: no event, and the checklist says where the object really was.
+    const miss = explainEvents(ws, { fixturePath: make("zone-world", [{ t: 0, position: outside }, { t: 1000, position: outside }, { t: 1800, position: worldSameNumbers }]), registry, event: "enterZone" })
+    expect(miss.ok && miss.objects[0]!.events).toEqual([])
+    const zoneCheck = (miss.ok ? (miss.objects[0]!.missing as { checks: Array<{ check: string; status: string; detail: string }> }).checks : []).find((c) => c.check === "zone ref/slot")
+    expect(zoneCheck).toMatchObject({ status: "fail" })
+    expect(zoneCheck!.detail).toMatch(/inside the box in 0 of \d+ frames/)
+  })
+
+  it("lists visibility windows, events with confidence and the confidence over time", () => {
+    const r = explainEvents(ws, { fixturePath: make("zone-timeline", [{ t: 0, position: outside }, { t: 1000, position: outside }, { t: 1800, position: inZone }]), registry, object: "box" })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const box = r.objects[0] as { visibleWindows: unknown[]; events: Array<{ name: string; t: number; confidence: number }>; confidence: { whileVisible: { min: number } | null; timeline: unknown[] }; timeline: Array<{ kind: string }> }
+    expect(box.visibleWindows.length).toBeGreaterThan(0)
+    expect(box.events.map((e) => e.name)).toEqual(expect.arrayContaining(["appear", "enterZone"]))
+    expect(box.events.every((e) => e.confidence > 0 && e.confidence <= 1)).toBe(true)
+    expect(box.confidence.whileVisible!.min).toBeGreaterThan(0)
+    expect(box.confidence.timeline.length).toBeGreaterThan(0)
+    expect(box.timeline.map((x) => x.kind)).toContain("event")
+    expect(r.hint).toMatch(/Pass `event`/)
+  })
+
+  it("explains a missing focus with one check per threshold", () => {
+    const fx = make("focus-small", [{ t: 0, position: centred }], close)
+    const r = explainEvents(ws, { fixturePath: fx, registry, object: "box", event: "focus", thresholds: { focus: { minSize: 0.05 } } })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const checks = (r.objects[0] as { missing: { checks: Array<{ check: string; status: string; detail: string }> } }).missing.checks
+    const by = Object.fromEntries(checks.map((c) => [c.check, c]))
+    expect(by["visible"]!.status).toBe("pass")
+    expect(by["apparent size"]).toMatchObject({ status: "fail" })
+    expect(by["apparent size"]!.detail).toMatch(/focus\.minSize 0\.05/)
+    expect(by["stable duration"]!.status).toBe("fail")
+    expect(by["confidence"]!.status).toBe("pass")
+    // With the default thresholds the same session does focus, so nothing is missing.
+    const ok = explainEvents(ws, { fixturePath: fx, registry, object: "box", event: "focus" })
+    expect(ok.ok && ok.objects[0]).not.toHaveProperty("missing")
+  })
+
+  it("blames the zone and the stable time when the object is centred far from the middle of the image", () => {
+    const r = explainEvents(ws, { fixturePath: make("focus-zone", [{ t: 0, position: centred }], close), registry, object: "box", event: "focus", thresholds: { focus: { zone: { x: [0.9, 1], y: [0.9, 1] } } } })
+    const checks = r.ok ? (r.objects[0] as { missing: { checks: Array<{ check: string; status: string }> } }).missing.checks : []
+    expect(checks.find((c) => c.check === "centre of the image")?.status).toBe("fail")
+    expect(checks.find((c) => c.check === "apparent size")?.status).toBe("pass")
+  })
+
+  it("says absolute events are off for a mobile camera without a reference (camera override)", () => {
+    // No reference in this registry: with a mobile camera there is nothing to anchor absolute events to.
+    const bare = { version: 1, objects: [{ id: "box", markers: [{ id: 1, size: 0.05 }] }] }
+    synthesizeFixture(ws, { scene: { ...scene("moved-mobile", [{ t: 0, position: outside }, { t: 1500, position: outside }, { t: 2500, position: inZone }]), things: { box: { keyframes: [{ t: 0, position: [0, 0, 0] }, { t: 2500, position: [0.1, 0, 0] }] } } }, registry: bare, outPath: "fixtures/fx/moved-mobile.jsonl" })
+    const r = explainEvents(ws, { fixturePath: "fixtures/fx/moved-mobile.jsonl", registry: bare, object: "box", event: "moved", camera: { mobility: "mobile", reference: "none" } })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const checks = (r.objects[0] as { missing: { checks: Array<{ check: string; status: string; detail: string }> } }).missing.checks
+    expect(checks.find((c) => c.check === "absolute events enabled")).toMatchObject({ status: "fail" })
+    expect(r.camera).toEqual({ mobility: "mobile", reference: "none" })
+  })
+
+  it("reports a reference that never shows up, and leaves unknowable things as not-derivable", () => {
+    const fx = make("ref-hidden", [{ t: 0, position: outside }, { t: 1500, position: inZone }], { occlusions: [{ thing: "ref", fromMs: 0, toMs: 5000 }] })
+    const zone = explainEvents(ws, { fixturePath: fx, registry, object: "box", event: "enterZone" })
+    const zc = zone.ok ? (zone.objects[0] as { missing: { checks: Array<{ check: string; status: string }> } }).missing.checks : []
+    expect(zc.find((c) => c.check === "reference ref visible")?.status).toBe("fail")
+    const rot = explainEvents(ws, { fixturePath: fx, registry, object: "box", event: "tilted" })
+    const rc = rot.ok ? (rot.objects[0] as { missing: { checks: Array<{ check: string; status: string }> } }).missing.checks : []
+    expect(rc.find((c) => c.check === "inclination")?.status).toBe("not-derivable")
+  })
+
+  it("does not claim enterZone for an object that starts inside the zone", () => {
+    const r = explainEvents(ws, { fixturePath: make("zone-start-in", [{ t: 0, position: inZone }]), registry, object: "box", event: "enterZone" })
+    const checks = r.ok ? (r.objects[0] as { missing: { checks: Array<{ check: string; status: string; detail: string }> } }).missing.checks : []
+    expect(checks.find((c) => c.check === "zone ref/slot initial state")?.detail).toMatch(/emits no enterZone/)
+  })
+
+  it("rejects unknown objects and events, and files outside the workspace", () => {
+    const fx = make("errors", [{ t: 0, position: inZone }])
+    expect(() => explainEvents(ws, { fixturePath: fx, registry, object: "nope" })).toThrow(/Unknown object "nope"/)
+    expect(() => explainEvents(ws, { fixturePath: fx, registry, event: "teleported" })).toThrow(/Unknown event/)
+    expect(() => explainEvents(ws, { fixturePath: "../secret.jsonl", registry })).toThrow(/outside the workspace/)
+    expect(explainEvents(ws, { fixturePath: fx, registry: { version: 1, objects: [{ id: "x" }] } })).toMatchObject({ ok: false })
   })
 })

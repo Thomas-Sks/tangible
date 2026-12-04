@@ -9,10 +9,12 @@ An app is a composition root: a registry (objects, markers, references), a camer
 Everything is testable without a camera: describe a scene in JSON, synthesize a fixture, replay it, assert events.
 
 ## Where to start
-- New app: skill `build-tangible-app` (MCP: `scaffold_app`, `register_object`, `generate_marker_sheet`, `synthesize_fixture`, `run_replay`).
+- New app: skill `build-tangible-app` (MCP: `scaffold_app`, `register_object`, `generate_marker_sheet`, `synthesize_fixture`, `run_replay`, `explain_events`).
+- Worked event-to-handler examples (zone sound, pick-up label, near, flip, knob, surface): skill `recipes`.
+- An event did not fire: MCP `explain_events` with `event` gives a reason checklist.
 - Prove the core is generic: skill `write-ghost-test`.
 - New camera or detector: skill `add-detection-source`.
 - Always call `list_events` before writing handlers.
 
 ## Rules
-Read `steering/architecture.md` first. Never add application vocabulary or app-specific logic to `packages/core`.
+Read `steering/architecture.md` first, then `steering/app-building.md` (registry, zones, scenes, tests) and `steering/api.md` (public API). Never add application vocabulary or app-specific logic to `packages/core`.

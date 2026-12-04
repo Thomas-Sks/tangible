@@ -24,7 +24,14 @@ export interface MarkerObservation {
   readonly weight: number
 }
 
-interface History { pose: Pose; t: number; better: number }
+/**
+ * Per marker: the chosen solution, and the smoothed reprojection error of the chosen and of the other solution.
+ * One frame cannot tell the two planar solutions apart under noise; their errors accumulated over frames can.
+ */
+interface History { pose: Pose; t: number; chosenErr: number; otherErr: number; frames: number; sinceSwitch: number }
+
+/** Smoothing of the per-solution error (about 7 frames), frames needed before switching, and the switch margin. */
+const ALPHA = 0.15, MIN_FRAMES = 8, SWITCH_RATIO = 0.7
 
 /** Chooses, per marker, between the two planar pose candidates using continuity over time. */
 export class MarkerObserver {
@@ -34,7 +41,7 @@ export class MarkerObserver {
   reset(): void { this.history.clear() }
 
   /** Seed the pose history of a marker (tests, or a restored session). */
-  prime(id: number, p: Pose, t: number): void { this.history.set(id, { pose: p, t, better: 0 }) }
+  prime(id: number, p: Pose, t: number): void { this.history.set(id, { pose: p, t, chosenErr: 0, otherErr: 0, frames: 0, sinceSwitch: MIN_FRAMES }) }
 
   observe(det: MarkerDetection, ref: MarkerRef, k: Intrinsics, t: number): MarkerObservation | null {
     const cands = markerPoseCandidates(det.corners, ref.size, k)
@@ -42,28 +49,38 @@ export class MarkerObserver {
     const prev = this.history.get(det.id)
     const usePrev = prev !== undefined && t - prev.t <= this.historyMs && t >= prev.t
     let best: PoseCandidate = cands[0]!
-    if (usePrev && cands.length > 1) {
-      // Keep the solution closest to the previous pose (continuity), so noise cannot flip between the two.
-      const dist = (c: PoseCandidate) => quat.angle(quat.mul(quat.conjugate(prev.pose.rotation), c.pose.rotation))
-      const [x, y] = cands as [PoseCandidate, PoseCandidate]
-      const near = dist(x) <= dist(y) ? x : y
-      const other = near === x ? y : x
-      best = near
-      // ...but if the other solution keeps fitting clearly better, the history was wrong: switch to it.
-      const clearlyBetter = other.error < near.error * 0.5 && near.error - other.error > this.continuityPxPerDeg * 3
-      prev.better = clearlyBetter ? prev.better + 1 : 0
-      if (prev.better >= 6) { best = other; prev.better = 0 }
-    }
     let ambiguity = 0
     if (cands.length > 1) {
-      const [a, b] = cands as [PoseCandidate, PoseCandidate]
-      const ratio = b.error < 1e-9 ? 1 : Math.min(1, a.error / b.error)
-      const between = quat.angle(quat.mul(quat.conjugate(a.pose.rotation), b.pose.rotation))
+      const [x, y] = cands as [PoseCandidate, PoseCandidate]
+      let other: PoseCandidate = y
+      let h: History
+      if (usePrev) {
+        // Continuity: keep the solution closest to the previous pose, so noise cannot flip between the two...
+        const dist = (c: PoseCandidate) => quat.angle(quat.mul(quat.conjugate(prev.pose.rotation), c.pose.rotation))
+        best = dist(x) <= dist(y) ? x : y
+        other = best === x ? y : x
+        const f = prev.frames === 0
+        h = { pose: best.pose, t, frames: prev.frames + 1, sinceSwitch: prev.sinceSwitch + 1,
+          chosenErr: f ? best.error : prev.chosenErr + ALPHA * (best.error - prev.chosenErr),
+          otherErr: f ? other.error : prev.otherErr + ALPHA * (other.error - prev.otherErr) }
+        // ...unless, over many frames, the other solution fits clearly better: the history was wrong, switch.
+        if (h.frames >= MIN_FRAMES && h.sinceSwitch >= MIN_FRAMES && h.otherErr < h.chosenErr * SWITCH_RATIO) {
+          ;[best, other] = [other, best]
+          h = { ...h, pose: best.pose, chosenErr: h.otherErr, otherErr: h.chosenErr, sinceSwitch: 0 }
+        }
+      } else {
+        h = { pose: best.pose, t, chosenErr: best.error, otherErr: other.error, frames: 1, sinceSwitch: MIN_FRAMES }
+      }
+      this.history.set(det.id, h)
+      // Ambiguity: how close the other solution's accumulated fit is to the chosen one (1 = no evidence either
+      // way, or the chosen one fits worse), weighted by how far apart the two solutions are.
+      const ratio = h.otherErr < 1e-9 ? 1 : Math.min(1, h.chosenErr / h.otherErr)
+      const deg = (quat.angle(quat.mul(quat.conjugate(x.pose.rotation), y.pose.rotation)) * 180) / Math.PI
       // Two solutions that differ by a few degrees are the same pose for practical purposes.
-      const deg = (between * 180) / Math.PI
       ambiguity = ratio * Math.min(1, Math.max(0, (deg - 5) / 25))
+    } else {
+      this.history.set(det.id, { pose: best.pose, t, chosenErr: best.error, otherErr: best.error, frames: 1, sinceSwitch: MIN_FRAMES })
     }
-    this.history.set(det.id, { pose: best.pose, t, better: prev && usePrev ? prev.better : 0 })
     const ray = vec3.normalize(best.pose.position)
     const normal = quat.rotate(best.pose.rotation, [0, 0, 1])
     const cosGrazing = Math.max(0, -vec3.dot(normal, ray))

@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { EVENT_NAMES } from "@tangible/core"
-import { generateMarkerSheet, listEvents, registerObject, runReplay, scaffoldApp, synthesizeFixture, validateRegistry, Workspace } from "./tools.js"
+import { explainEvents, generateMarkerSheet, listEvents, registerObject, runReplay, scaffoldApp, synthesizeFixture, validateRegistry, Workspace } from "./tools.js"
 
 const ws = new Workspace(process.env.TANGIBLE_ROOT ?? process.cwd())
 const server = new McpServer({ name: "tangible", version: "0.1.0" })
@@ -56,6 +56,18 @@ server.registerTool("run_replay", {
   description: "Replay a recorded or synthetic session deterministically and check that expected events happen in order and forbidden ones never do.",
   inputSchema: { fixturePath: z.string(), registryPath: z.string().optional(), registry: z.unknown().optional(), expect: z.array(expectation).optional(), forbid: z.array(expectation).optional(), thresholds: z.unknown().optional(), flushMs: z.number().min(0).max(10000).optional().describe("Clock run after the last frame, ms (default 1000)") },
 }, safe((a) => runReplay(ws, a)))
+
+server.registerTool("explain_events", {
+  title: "Explain why events fired or did not",
+  description: "Replay a fixture and explain, per object: when it was visible, each event with time and confidence, the confidence over time, and for an expected event that did not fire (give `event`) a pass/fail checklist computed from public data (size, centre, distance, stable time, confidence, reference visibility, zone containment). Says not-derivable instead of guessing.",
+  inputSchema: {
+    fixturePath: z.string(), registryPath: z.string().optional(), registry: z.unknown().optional(),
+    thresholds: z.unknown().optional().describe("Same partial thresholds as run_replay"),
+    camera: z.object({ mobility: z.enum(["fixed", "mobile"]), reference: z.enum(["none", "marker", "gravity"]) }).optional().describe("Override the fixture's camera configuration"),
+    object: z.string().optional().describe("Only this object id"), event: z.enum(EVENT_NAMES).optional().describe("Only this event name; adds the reason checklist when it never fired"),
+    flushMs: z.number().min(0).max(10000).optional(),
+  },
+}, safe((a) => explainEvents(ws, a)))
 
 server.registerTool("scaffold_app", {
   title: "Scaffold a new Tangible app",

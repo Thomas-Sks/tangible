@@ -19,10 +19,18 @@ export interface TangibleOptions {
   readonly rules?: readonly Rule[] | unknown
   /** Default true. Set false to register handlers before a replay source delivers its frames. */
   readonly autoStart?: boolean
+  /**
+   * Called when an app handler or pose listener throws. The other handlers, the pose stream and later
+   * frames carry on. Default: the error is rethrown asynchronously (visible in the console, and it fails tests).
+   */
+  readonly onError?: (error: unknown) => void
 }
 
 const isRegistry = (r: unknown): r is Registry =>
   typeof r === "object" && r !== null && (r as Registry).markers instanceof Map && (r as Registry).objects instanceof Map
+
+/** Frames used to estimate the pipeline latency, and its upper bound (a stalled pipeline must still end focus). */
+const LATENCY_WINDOW = 15, MAX_LATENCY_MS = 1000
 
 export async function createTangible(opts: TangibleOptions): Promise<Tangible> {
   const registry = isRegistry(opts.registry) ? opts.registry : loadRegistry(opts.registry, opts.registryOptions)
@@ -38,17 +46,31 @@ export async function createTangible(opts: TangibleOptions): Promise<Tangible> {
     set.add(cb)
     return () => { set!.delete(cb) }
   }
+  const report = opts.onError ?? ((error: unknown) => { void Promise.reject(error) })
+  /** App code must never break the pipeline: each handler is isolated. */
+  const safe = <T>(cb: (x: T) => void, x: T) => { try { cb(x) } catch (error) { report(error) } }
   const dispatch = (events: readonly TangibleEvent[]) => {
     const ruleEvents: RuleEvent[] = rules.length ? evaluateRules(rules, events) : []
-    for (const e of events) for (const cb of [...(listeners.get(`e:${e.name}`) ?? [])]) (cb as (x: TangibleEvent) => void)(e)
-    for (const e of ruleEvents) for (const cb of [...(listeners.get(`r:${e.name}`) ?? [])]) (cb as (x: RuleEvent) => void)(e)
+    for (const e of events) for (const cb of [...(listeners.get(`e:${e.name}`) ?? [])]) safe(cb as (x: TangibleEvent) => void, e)
+    for (const e of ruleEvents) for (const cb of [...(listeners.get(`r:${e.name}`) ?? [])]) safe(cb as (x: RuleEvent) => void, e)
     latest = engine.snapshot()
-    for (const cb of [...poseListeners]) cb(latest)
+    for (const cb of [...poseListeners]) safe(cb, latest)
   }
 
-  const offFrames = opts.source.subscribe((frame) => dispatch(engine.step(frame)))
+  // Frames carry their capture time, but reach us later (detection, worker). Time-driven checks (unfocus,
+  // disappear) must compare frame time with frame time, so the clock is shifted back by the recent pipeline
+  // latency. The maximum over recent frames errs towards "still there". Replay: latency 0, same events.
+  const lags: number[] = []
+  const latency = () => (lags.length ? Math.max(...lags) : 0)
+  const offFrames = opts.source.subscribe((frame) => {
+    if (opts.clock) {
+      lags.push(Math.min(Math.max(opts.clock.now() - frame.t, 0), MAX_LATENCY_MS))
+      if (lags.length > LATENCY_WINDOW) lags.shift()
+    }
+    dispatch(engine.step(frame))
+  })
   const offMotion = opts.motion?.subscribe((m) => engine.setMotion(m))
-  const offClock = opts.clock?.every?.(engine.tickMs, () => dispatch(engine.tick(opts.clock!.now())))
+  const offClock = opts.clock?.every?.(engine.tickMs, () => dispatch(engine.tick(opts.clock!.now() - latency())))
   let started: Promise<void> | null = null
   const start = () => (started ??= opts.source.start())
   if (opts.autoStart !== false) await start()

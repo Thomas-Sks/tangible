@@ -1,6 +1,6 @@
 // Copies the generic steering files into the Power so it stays in sync. `--check` fails if they differ.
 import { readFileSync, writeFileSync, existsSync } from "node:fs"
-const files = ["architecture.md", "events.md", "camera.md", "pitfalls.md"]
+const files = ["architecture.md", "events.md", "camera.md", "pitfalls.md", "app-building.md", "api.md"]
 const check = process.argv.includes("--check")
 let stale = []
 for (const f of files) {

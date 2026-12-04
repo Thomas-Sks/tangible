@@ -146,9 +146,9 @@ async function openRecording(file: File) {
   sizeCanvas(k.width, k.height)
   $("stat-k").textContent = `${k.width}×${k.height} · ${k.source}`
   log.replaceChildren(); allEvents.length = 0
-  // Play back in real time for viewing; tests use the synchronous runner instead.
+  // Play back in real time for viewing (same events as the instant runner used by tests and the CLI).
   const clock = new VirtualClock()
-  const src = replaySource(fixture, clock)
+  const src = replaySource(fixture, clock, 1000, { sleep: (ms) => new Promise((r) => setTimeout(r, ms)) })
   const paced: DetectionInput = {
     subscribe: (cb) => src.subscribe((f) => { lastFrame = f; cb(f) }),
     start: () => src.start(),

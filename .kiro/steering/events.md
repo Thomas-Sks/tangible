@@ -23,6 +23,11 @@ All thresholds are configurable. Every event carries `confidence` in [0,1] and a
 Confidence decreases with grazing angle, small apparent size, blur, instability. The planar pose ambiguity (two possible tilts) lowers only the confidence of rotation events (`rotated`, `tilted`); position events and the snapshot confidence ignore it.
 Never emit an event you are not sure of: emit `uncertain` or `ambiguous`.
 Absolute events (`moved`, `liftedFrom`, `placedOn`) are disabled when the camera is mobile and no reference is visible. Relative events stay on.
+Mobile camera without a reference, `rotated` is the turn about the object's own z axis only, and its baseline is taken at the first stable frame (never while the head is still moving).
+- With gravity (`handheld`, or any source sending motion): measured against gravity, so head turns and tilts never count. An object lying flat (within 25 degrees) cannot be told apart from the head turning about the vertical: no `rotated` is emitted.
+- Without gravity (`egocentric`): two cases are physically unobservable with one camera and are reported as twists: tilting the head sideways in front of an object facing the camera, and turning the head above an object lying flat. Apps that care add a reference marker, a gravity source, or raise `rotated.angleDeg`.
+Timing: frames carry their capture time and arrive later (detection latency). Time-driven checks (`unfocus`, `disappear`) subtract the recent pipeline latency from the clock, so a slow pipeline does not end focus on a held object. Replay has zero latency: same events.
+App handlers are isolated: one that throws does not stop the others, the pose stream or later frames (`onError` option, default rethrows asynchronously).
 Surfaces and zones belong to a reference, so `placedOn`, `liftedFrom`, `enterZone`, `leaveZone` are only evaluated while that reference is visible.
 Stability = the object stayed within `stable.radius` (12 mm) and `stable.rotDeg` (6°) of its current pose for `stable.ms` (300 ms).
 Continuity (`continuity.reappearMs`, 2 s): an object that reappears soon after `disappear` keeps its history. A different face emits `faceChanged`, and a turn made while it was hidden emits `rotated`. Real hands hide objects while turning or flipping them.
