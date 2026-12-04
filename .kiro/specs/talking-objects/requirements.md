@@ -41,7 +41,7 @@ A blind or low-vision person wearing smart glasses (or a phone on a head/chest s
 - K8. Visitors never share data: products stay in the helper's browser, and each desk has its own list and pairing. A list not updated for 7 days is deleted.
 
 ## Use: only what is in the hand
-- U1. THE APP SHALL announce an object only when it is **within reach and held**: in focus with the core settings for this app: distance ≤ `reachM` (default 0.45 m), centre in the lower-central part of the view, stable 300 ms.
+- U1. THE APP SHALL announce an object only when it is **within reach and held**: in focus with the core settings for this app: distance ≤ `reachM` (0.6 m: arm's length with margin for the estimated field of view of an uncalibrated phone camera), centre in the lower-central part of the view, stable 300 ms.
 - U2. Objects further away (shelves, table across the room) SHALL never be announced, even when centred and well detected.
 - U3. WHEN two objects are held at once, THE APP SHALL name both ("Two items: A and B. Show only one.") and never one alone.
 - U4. WHEN the same object is focused again within 4 s without having left focus for 1 s, THE APP SHALL NOT repeat it. Turning or flipping the object in the hand SHALL NOT repeat it.

@@ -119,6 +119,11 @@ if (import.meta.env.VITE_E2E === "1") (window as unknown as { __talking: object 
 $("disclaimer-text").textContent = PHRASES.disclaimer
 $("btn-understand").addEventListener("click", () => { localStorage.setItem(SEEN, "1"); voice.unlock(); show("home") })
 $("btn-listen").addEventListener("click", () => void toggle())
+$("btn-test-sound").addEventListener("click", () => {
+  voice.unlock()
+  const first = kit?.products[0]
+  voice.say(first ? PHRASES.announce(first.name, first.note) : "Sound check.", first ? { audioFor: first.id } : {})
+})
 $("rate").addEventListener("input", (e) => { voice.rate = Number((e.target as HTMLInputElement).value) })
 $("mute").addEventListener("change", (e) => { voice.muted = (e.target as HTMLInputElement).checked })
 

@@ -104,6 +104,11 @@ test("helper pairs the phone once; products then reach it silently; the user pic
   await expect(phone.locator("#list-items")).toContainText("Paprika")
   await expect(phone.locator("#live")).toHaveText("Paired with your helper. Press Start listening, then pick up a product.")
 
+  // The sound check speaks the first product, so a user can confirm the phone is not silent before starting.
+  await phone.getByText("Products and settings").click()
+  await phone.getByRole("button", { name: "Test the sound" }).click()
+  await expect(phone.locator("#live")).toHaveText("Cornflakes. Breakfast cereal")
+  await phone.getByText("Products and settings").click()
   await phone.getByRole("button", { name: "Start listening" }).click()
   await expect(phone.locator("#live")).toHaveText("Cornflakes. Breakfast cereal", { timeout: 40_000 })
 

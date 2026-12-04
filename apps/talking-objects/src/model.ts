@@ -91,11 +91,15 @@ export const cameraConfig = { mobility: "mobile", reference: "none" } as const
  * "Within reach and held" (U1), as core configuration: any sticker size, at most 45 cm away, in the lower-central
  * part of the view where the hands are, stable 300 ms.
  */
-export const REACH_M = 0.45
+/**
+ * "In the hand" distance. 0.6 m: arm's length with margin, because without calibration the phone's field of view is
+ * estimated and distances can read about 20 % too long on wide phone cameras. A shelf (1 m and more) stays out.
+ */
+export const REACH_M = 0.6
 export const coreThresholds = {
   // Small stickers on a low-resolution glasses stream: a 20-25 mm code is 25-35 px, which ArucoDetector reads reliably.
   confidence: { ramps: { sidePx: [12, 28] as [number, number], cosGrazing: [0.15, 0.5] as [number, number] } },
-  focus: { minSize: 0, maxDistance: REACH_M, zone: { x: [0.2, 0.8] as [number, number], y: [0.3, 1] as [number, number] }, stableMs: 300, unfocusMs: 400 },
+  focus: { minSize: 0, maxDistance: REACH_M, zone: { x: [0.15, 0.85] as [number, number], y: [0.15, 1] as [number, number] }, stableMs: 300, unfocusMs: 400 },
 } as const
 
 export const newProductId = () => `p-${Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("")}`

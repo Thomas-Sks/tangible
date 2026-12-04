@@ -1,5 +1,20 @@
 import type { Output } from "./announcer.js"
 
+/** 50 ms of silence as a WAV file (8 kHz, 8-bit mono), played inside the first tap to unlock the audio element on mobile. */
+export function silentWav(): string {
+  const n = 400, b = new Uint8Array(44 + n), v = new DataView(b.buffer)
+  const str = (o: number, t: string) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i) }
+  str(0, "RIFF"); v.setUint32(4, 36 + n, true); str(8, "WAVE"); str(12, "fmt ")
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true)
+  v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); str(36, "data"); v.setUint32(40, n, true)
+  b.fill(128, 44) // 8-bit PCM silence
+  let bin = ""
+  for (const x of b) bin += String.fromCharCode(x)
+  return `data:audio/wav;base64,${btoa(bin)}`
+}
+
+
+
 /**
  * Speaks with the product's stored ElevenLabs voice when there is one, else the device voice. Every message is also
  * written to an aria-live region, so screen reader users get it even with the app voice muted.
@@ -8,7 +23,11 @@ export class Voice implements Output {
   rate = 1
   muted = false
   private ctx: AudioContext | null = null
-  private current: HTMLAudioElement | null = null
+  /**
+   * One audio element for every clip. Mobile browsers only let a page play sound that starts inside a tap; an element
+   * that played once inside a tap may play again later. A new Audio() per clip would be blocked outside the tap.
+   */
+  private readonly player: HTMLAudioElement = new Audio()
   private readonly clips = new Map<string, string>()
   constructor(private readonly live: HTMLElement, private readonly lastLine: HTMLElement) {}
 
@@ -22,23 +41,36 @@ export class Voice implements Output {
     }
   }
 
+  /** Call synchronously inside a tap (before any await): unlocks clips, the device voice and the earcons. */
   unlock(): void {
     this.ctx ??= new AudioContext()
     void this.ctx.resume()
+    if (!this.player.dataset.unlocked) {
+      this.player.src = silentWav()
+      void this.player.play().then(() => { this.player.dataset.unlocked = "1" }).catch(() => undefined)
+    }
+    const synth = globalThis.speechSynthesis
+    if (synth && !this.spoke) {
+      // iOS keeps the device voice silent until a first utterance is spoken inside a tap.
+      const u = new SpeechSynthesisUtterance(" ")
+      u.volume = 0
+      synth.speak(u)
+      this.spoke = true
+    }
   }
+  private spoke = false
 
   say(text: string, opts: { interrupt?: boolean; audioFor?: string } = {}): void {
     this.live.textContent = ""
     setTimeout(() => { this.live.textContent = text }, 30) // re-set so a repeated sentence is announced again
     this.lastLine.textContent = text
     if (this.muted) return
-    if (opts.interrupt) { this.current?.pause(); globalThis.speechSynthesis?.cancel() }
+    if (opts.interrupt) { this.player.pause(); globalThis.speechSynthesis?.cancel() }
     const clip = opts.audioFor ? this.clips.get(opts.audioFor) : undefined
     if (clip) {
-      const a = new Audio(clip)
-      a.playbackRate = this.rate
-      this.current = a
-      void a.play().catch(() => this.speak(text))
+      this.player.src = clip
+      this.player.playbackRate = this.rate
+      void this.player.play().catch(() => this.speak(text))
       return
     }
     this.speak(text)
