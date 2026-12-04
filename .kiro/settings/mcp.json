@@ -1,14 +1,5 @@
 {
   "mcpServers": {
-    "aws-api": {
-      "command": "uvx",
-      "args": [
-        "awslabs.aws-api-mcp-server@latest"
-      ],
-      "env": {
-        "AWS_REGION": "eu-north-1"
-      }
-    },
     "tangible": {
       "command": "pnpm",
       "args": [
