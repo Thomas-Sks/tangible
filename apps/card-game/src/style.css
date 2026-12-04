@@ -13,7 +13,7 @@ h1:focus, h2:focus { outline: none; }
 .stage-wrap { position: fixed; inset: 0; display: grid; place-items: center; }
 .stage { position: relative; aspect-ratio: var(--aspect, 16 / 9); width: min(100vw, calc(100vh * var(--aspect-n, 1.7778))); }
 .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.stage video { object-fit: cover; filter: saturate(0.75) brightness(0.8) contrast(1.05) hue-rotate(-8deg); }
+.stage video { object-fit: cover; }
 .stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(18, 10, 34, 0.85) 100%); }
 .stage.mirrored { transform: scaleX(-1); }
 .floaters { position: absolute; inset: 0; pointer-events: none; }
@@ -148,8 +148,9 @@ html, body { background: radial-gradient(ellipse at 50% 15%, #2b0a14 0%, #0b0508
 .blood-edge { position: fixed; inset: 0; z-index: 3; pointer-events: none; box-shadow: inset 0 0 120px 30px rgba(120, 0, 12, 0.55); }
 body.dread .blood-edge { animation: dread 1.1s ease-in-out infinite; }
 @keyframes dread { 0%, 100% { box-shadow: inset 0 0 120px 30px rgba(120, 0, 12, 0.55); } 15% { box-shadow: inset 0 0 220px 80px rgba(200, 0, 20, 0.8); } 30% { box-shadow: inset 0 0 140px 40px rgba(140, 0, 14, 0.6); } 45% { box-shadow: inset 0 0 200px 70px rgba(190, 0, 20, 0.75); } }
-.stage video { filter: saturate(0.55) brightness(0.62) contrast(1.2) sepia(0.25) hue-rotate(-25deg); }
-.stage::after { background: radial-gradient(ellipse at center, transparent 40%, rgba(10, 0, 4, 0.92) 100%); }
+/* The camera image stays clear (players must see their cards); the mood comes from the decor and a light edge vignette. */
+.stage video { filter: saturate(0.85) contrast(1.05) sepia(0.08); }
+.stage::after { background: radial-gradient(ellipse at center, transparent 65%, rgba(10, 0, 4, 0.55) 100%); }
 
 /* Bleeding, flickering title */
 .logo { color: #e8102a; text-shadow: 0 0 18px rgba(255, 0, 30, 0.55), 0 6px 0 #000; animation: flicker 6s infinite; }
@@ -221,9 +222,9 @@ body.shake #ui, body.shake .stage-wrap { animation: shake 0.12s linear infinite;
 @keyframes splat { 0% { opacity: 1; filter: blur(0); } 70% { opacity: 0.8; } 100% { opacity: 0; filter: blur(2px); } }
 
 /* The night closes in: darkness grows the longer the fight lasts (set by --night 0..1) */
-.night { position: fixed; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(ellipse at center, transparent calc(70% - var(--night, 0) * 45%), rgba(0, 0, 0, calc(0.35 + var(--night, 0) * 0.6)) 100%); transition: background 1s linear; }
+.night { position: fixed; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(ellipse at center, transparent calc(80% - var(--night, 0) * 25%), rgba(0, 0, 0, calc(var(--night, 0) * 0.5)) 100%); transition: background 1s linear; }
 /* Lights dying for a moment (dims, never flashes) */
-body.flicker .stage { filter: brightness(0.25); transition: filter 0.06s; }
+body.flicker .stage { filter: brightness(0.55); transition: filter 0.06s; }
 body .stage { transition: filter 0.25s; }
 
 /* Full energy: the threatened opponent's panel trembles, the attacker's pips throb */
