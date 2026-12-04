@@ -142,12 +142,17 @@ __LAMBDA__
     Properties:
       PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
       BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
-      LifecycleConfiguration: { Rules: [{ Id: expire-old-kits, Status: Enabled, Prefix: kits/, ExpirationInDays: 1 }] }
+      # Public demo: a list unused for 7 days is deleted (every update resets the clock); usage counters after 3 days.
+      LifecycleConfiguration:
+        Rules:
+          - { Id: expire-old-kits, Status: Enabled, Prefix: kits/, ExpirationInDays: 1 }
+          - { Id: expire-idle-lists, Status: Enabled, Prefix: lists/, ExpirationInDays: 7 }
+          - { Id: expire-usage, Status: Enabled, Prefix: usage/, ExpirationInDays: 3 }
 
   TalkingSecret:
     Type: AWS::SecretsManager::Secret
     Properties:
-      Description: Talking Objects - ElevenLabs key and voice (set later), helper access code (generated, key assistantCode)
+      Description: Talking Objects - ElevenLabs key and voice (set later), HMAC key for session write keys (generated, field assistantCode)
       GenerateSecretString:
         SecretStringTemplate: '{"elevenlabsKey":"","voiceId":"","modelId":"eleven_multilingual_v2"}'
         GenerateStringKey: assistantCode
@@ -165,7 +170,7 @@ __LAMBDA__
         - PolicyName: talking
           PolicyDocument:
             Statement:
-              - { Effect: Allow, Action: [s3:PutObject, s3:GetObject, s3:DeleteObject], Resource: !Sub "${KitBucket.Arn}/lists/*" }
+              - { Effect: Allow, Action: [s3:PutObject, s3:GetObject, s3:DeleteObject], Resource: [!Sub "${KitBucket.Arn}/lists/*", !Sub "${KitBucket.Arn}/usage/*"] }
               - { Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: !Ref TalkingSecret }
 
   TalkingFunction:
@@ -176,7 +181,7 @@ __LAMBDA__
       Role: !GetAtt TalkingRole.Arn
       Timeout: 25
       MemorySize: 512
-      Environment: { Variables: { BUCKET: !Ref KitBucket, SECRET: !Ref TalkingSecret } }
+      Environment: { Variables: { BUCKET: !Ref KitBucket, SECRET: !Ref TalkingSecret, DAILY_CHARS: "20000" } }
       Code:
         ZipFile: |
 __TALKING__
@@ -195,7 +200,7 @@ __TALKING__
       CorsConfiguration:
         AllowOrigins: [!Sub "https://${SiteDistribution.DomainName}", "http://localhost:4176", "http://localhost:5173"]
         AllowMethods: [GET, POST, PUT, DELETE]
-        AllowHeaders: [content-type, x-helper-code, if-none-match]
+        AllowHeaders: [content-type, x-list-id, x-list-key, if-none-match]
         ExposeHeaders: [etag]
         MaxAge: 600
 

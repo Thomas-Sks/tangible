@@ -1,7 +1,8 @@
 // Inlines relay-lambda.js into the CloudFormation template (ZipFile, limit 4096 characters).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 const inline = (file) => {
-  const code = readFileSync(new URL(file, import.meta.url), "utf8")
+  // Full-line comments and indentation stay in the source file only (the inline ZipFile is limited to 4096 characters).
+  const code = readFileSync(new URL(file, import.meta.url), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).map((l) => l.trimStart()).join("\n")
   if (code.length > 4096) throw new Error(`${file} is ${code.length} chars; ZipFile allows 4096`)
   return code.trimEnd().split("\n").map((l) => `          ${l}`).join("\n")
 }

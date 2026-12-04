@@ -67,7 +67,7 @@ Declare its side, in metres, as `size` in the registry.
 
 A sighted helper (a relative, a carer, a pharmacist) prepares everyday things on a computer: ketchup, mustard, spice jars, cans, cleaning products, medicine boxes. The app prints small stickers for boxes, bottles and jars. The helper pairs the phone of the person they help once, with a QR code; after that every product they save or delete reaches that phone by itself, silently. The person wears the phone on a head or chest strap (glasses-first design, glasses bridge not built) and hears the name and note of the object in their hand only, never of objects on a shelf. The voice is pre-generated with ElevenLabs when the helper saves a product (key kept in AWS Secrets Manager); the device voice is the fallback. It is an assistive tool, not a medical device.
 
-- Helper desk: https://djgptdc7lb9td.cloudfront.net/talking-objects/helper.html (helper code: `node infra/talking-voice.mjs code`)
+- Helper desk: https://djgptdc7lb9td.cloudfront.net/talking-objects/helper.html (public demo, no login: every visitor gets a separate session; ElevenLabs voices are capped at 20,000 characters a day, then the device voice is used)
 - User: https://djgptdc7lb9td.cloudfront.net/talking-objects/index.html
 - Voice: ElevenLabs "Alice" (configured). Change it with `node infra/talking-voice.mjs set <elevenlabs-key> <voice-id>`
 

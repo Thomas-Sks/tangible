@@ -12,7 +12,6 @@
     <div class="brand"><span class="brand-mark" aria-hidden="true">TO</span><div><h1>Talking Objects</h1><p class="subtitle">Helper desk</p></div></div>
     <div class="row">
       <span id="voice-badge" class="badge">Voice: checking</span>
-      <button id="btn-code" type="button">Helper code</button>
     </div>
   </header>
   <main class="layout">
@@ -64,14 +63,6 @@
       <div class="row"><button id="btn-pair-close" type="button">Done</button></div>
     </section>
   </main>
-  <dialog id="code-dialog" aria-labelledby="code-title">
-    <form method="dialog" class="form">
-      <h2 id="code-title">Helper code</h2>
-      <p class="hint">Needed to generate voices and update the phone. Ask the administrator (it is stored in AWS Secrets Manager).</p>
-      <div class="field"><label for="f-code">Code</label><input id="f-code" autocomplete="off" /></div>
-      <div class="row"><button value="save" class="primary">Save</button><button value="cancel">Cancel</button></div>
-    </form>
-  </dialog>
   <script type="module" src="./src/helper.ts"></script>
 </body>
 </html>

@@ -13,12 +13,12 @@ Sources: [streaming](https://wearables.developer.meta.com/docs/develop/dat/strea
 ## 2. Architecture
 ```
 Helper desk (computer)                         Backend (AWS, infra/talking-lambda.js)
-  helper.ts ── product form, layout preview      POST   /voice        code-checked, calls ElevenLabs, returns mp3
-            ── print.ts (exact-size PDF)         POST   /lists        code-checked, creates the list, returns a 128-bit id
-            ── api.ts ────────────────────────>  PUT    /lists/{id}   code-checked, replaces the whole list
-            ── QR code with ?pair=<id> (once)    DELETE /lists/{id}   code-checked, unpairs
+  helper.ts ── product form, layout preview      POST   /lists        no login: new session { id (128-bit), key = HMAC(secret, id) }
+            ── print.ts (exact-size PDF)         POST   /voice        session key + daily character budget, calls ElevenLabs
+            ── api.ts ────────────────────────>  PUT    /lists/{id}   session key, replaces the whole list
+            ── QR code with ?pair=<id> (once)    DELETE /lists/{id}   session key, unpairs
                                                  GET    /lists/{id}   id only (bearer secret), ETag / 304
-                                                 Secret: assistantCode (the helper code), elevenlabsKey, voiceId
+                                                 Secret: assistantCode (HMAC key), elevenlabsKey, voiceId
 
 User app (phone on a strap, or phone paired with glasses)
   main.ts ── ?pair=<id> -> id stored, URL cleaned -> fetchList -> kitSchema.parse -> db.ts (IndexedDB)
@@ -26,14 +26,14 @@ User app (phone on a strap, or phone paired with glasses)
           ── buildRegistry(products) + cameraConfig + coreThresholds -> createTangible(browserCamera)
           ── announcer.ts (pure) -> voice.ts (stored mp3, else device voice; aria-live mirror)
 ```
-One helper desk serves one person. Updates are silent: a new name or note is used at the next announcement; a new marker layout rebuilds the session while listening continues. Nothing is sent to ElevenLabs while the user is using the app, and the key never reaches a browser.
+One helper desk serves one person. The deployment is a public demo: there is no login, every visitor's desk gets its own session, and nothing is shared between visitors. Idle lists expire after 7 days. Updates are silent: a new name or note is used at the next announcement; a new marker layout rebuilds the session while listening continues. Nothing is sent to ElevenLabs while the user is using the app, and the key never reaches a browser.
 
 ## 3. Modules (`apps/talking-objects/src`)
 | Module | Role |
 |---|---|
 | `model.ts` | Zod schemas (product, kit), sticker count and `layout()` per container, registry builder, core thresholds (`REACH_M` 0.45) |
 | `print.ts` | Sticker sheet: exact-size codes, quiet zone, cut lines, product name, 20 mm check square |
-| `api.ts` | `generateVoice`, `createList`, `pushList`, `deleteList`, `fetchList`, `voiceStatus` (base URL from `VITE_TALKING_API`) |
+| `api.ts` | `createSession`, `generateVoice`, `pushList`, `deleteList`, `fetchList`, `voiceStatus` (base URL from `VITE_TALKING_API`) |
 | `db.ts` | Small IndexedDB key-value store |
 | `announcer.ts` | Pure state machine: events in, utterances out (U1–U6). Replay-tested |
 | `voice.ts` | Plays stored clips, falls back to `speechSynthesis`; interruptible; every message mirrored to `aria-live` |
@@ -57,7 +57,7 @@ Handled by core focus settings, not by app geometry:
 The announcer adds only app rules: no repeat within 4 s, `ambiguous` names both items, `uncertain` speaks only within reach (rate-limited to 3 s).
 
 ## 6. Voice
-- At save time, the desk sends "name. note" to `POST /voice` with the helper code. The mp3 is stored with the product and travels in the shared list.
+- At save time, the desk sends "name. note" to `POST /voice` with the session key. The mp3 is stored with the product and travels in the shared list.
 - If the voice is not configured (503) or fails, the desk shows it and the user app speaks the same text with the device voice.
 - Rejected: TTS at use time (latency, needs network, costs per pick-up) and a key in the browser.
 
@@ -65,7 +65,8 @@ The announcer adds only app rules: no repeat within 4 s, `ambiguous` names both 
 - Replay scenes through `announcer` with a fake output (`announcer.test.ts`): held vs on a shelf, two items, repeat, flip, uncertain in and out of reach.
 - `print.test.ts`: sticker size in the PDF and bottle band count.
 - Playwright E2E (`e2e/app.spec.ts`), backend stubbed: the helper saves a product (voice not configured) and pairs the phone; a second product reaches the phone with no announcement; picking the box up in a fake-camera video says its name; a layout change while listening keeps listening; the pairing survives a reload; unpairing empties the phone. axe WCAG 2.2 AA on every screen.
-- Backend tested live: wrong code, voice not configured, list create / put / get / 304 / delete, CORS.
+- A second E2E: two visitors (two browser contexts) get separate desks, lists and pairing links.
+- Backend tested live: session create, wrong key refused, voice with and without a session, list put / get / 304 / delete, CORS.
 
 ## 8. Risks
 | Risk | Answer |

@@ -26,7 +26,7 @@ A blind or low-vision person wearing smart glasses (or a phone on a head/chest s
 
 ## Voice
 - V-1. WHEN the helper saves a product, THE SYSTEM SHALL generate its announcement audio ("name. note") with ElevenLabs through the backend, and store it with the product.
-- V-2. THE ElevenLabs key SHALL stay in the backend (AWS Secrets Manager). The voice endpoint SHALL require the helper access code.
+- V-2. THE ElevenLabs key SHALL stay in the backend (AWS Secrets Manager). The voice endpoint SHALL require a valid helper session and SHALL stop at a daily character budget (public demo: 20,000 characters), after which the device voice is used.
 - V-3. WHEN no audio is available (voice not configured, generation failed), THE APP SHALL use the device voice for the same text.
 - V-4. During use, THE APP SHALL play stored audio only: nothing is sent to ElevenLabs when the user picks up an object, and use works offline.
 
@@ -37,7 +37,8 @@ A blind or low-vision person wearing smart glasses (or a phone on a head/chest s
 - K4. THE APP SHALL fetch the list when it opens, when it comes back to the foreground or online, and every 30 s while open. A new or changed list SHALL be applied silently: the app SHALL NOT announce new products. Listening continues without the user doing anything.
 - K5. WHEN the helper presses "Unpair", THE SYSTEM SHALL delete the shared list. On its next fetch the phone SHALL forget the id and the products, say once that it is no longer paired, and show "Not paired".
 - K6. Without network, THE APP SHALL keep working with the last list received.
-- K7. Writing requires the helper code. Reading requires only the id, so the id is a secret: it is never logged by the app and never left in the address bar.
+- K7. No login (public demo): each helper desk gets its own session the first time it needs one: a list id and a write key derived from a server secret. Writing requires the key; reading requires only the id, so the id is a secret: it is never logged by the app and never left in the address bar.
+- K8. Visitors never share data: products stay in the helper's browser, and each desk has its own list and pairing. A list not updated for 7 days is deleted.
 
 ## Use: only what is in the hand
 - U1. THE APP SHALL announce an object only when it is **within reach and held**: in focus with the core settings for this app: distance ≤ `reachM` (default 0.45 m), centre in the lower-central part of the view, stable 300 ms.

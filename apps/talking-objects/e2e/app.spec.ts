@@ -6,21 +6,20 @@ const audit = async (page: Page, where: string) => {
   expect(r.violations.map((v) => `${where}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(" ")}`)).toEqual([])
 }
 
+let n = 0 // shared by every fake backend, like the real one (ids never repeat)
 /** Backend stand-in (the real one is tested live): voice not configured yet, shared lists with ETags. */
 async function fakeBackend(context: BrowserContext) {
   const lists = new Map<string, { body: string; etag: string }>()
-  let n = 0
   await context.route("**/voice", (r) => r.fulfill({ status: 503, contentType: "application/json", body: '{"error":"voice-not-configured"}' }))
   await context.route("**/lists", async (r) => {
-    expect(r.request().headers()["x-helper-code"]).toBe("TESTCODE")
     const id = String(++n).padStart(32, "a")
     lists.set(id, { body: "", etag: "" })
-    await r.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id }) })
+    await r.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id, key: id.replace(/a/g, "b") }) })
   })
   await context.route("**/lists/*", async (r) => {
     const id = r.request().url().split("/").pop()!, method = r.request().method(), cur = lists.get(id)
+    if (method !== "GET" && r.request().headers()["x-list-key"] !== id.replace(/a/g, "b")) return r.fulfill({ status: 401, contentType: "application/json", body: '{"error":"bad-session"}' })
     if (method === "PUT") {
-      expect(r.request().headers()["x-helper-code"]).toBe("TESTCODE")
       if (!cur) return r.fulfill({ status: 404, contentType: "application/json", body: '{"error":"not-found"}' })
       lists.set(id, { body: r.request().postData()!, etag: `"${++n}"` })
       return r.fulfill({ status: 200, contentType: "application/json", body: "{}" })
@@ -35,15 +34,38 @@ async function fakeBackend(context: BrowserContext) {
 
 const sync = (page: Page) => page.evaluate(() => (window as unknown as { __talking: { sync: () => Promise<void> } }).__talking.sync())
 
+test("each visitor of the public demo has its own desk, list and pairing", async ({ browser }) => {
+  const a = await browser.newContext(), b = await browser.newContext()
+  await fakeBackend(a); await fakeBackend(b)
+  const desk = async (ctx: BrowserContext, name: string) => {
+    const page = await ctx.newPage()
+    await page.goto("/helper.html")
+    await expect(page.locator("#product-list")).toContainText("No products yet")
+    await page.getByRole("button", { name: "New product" }).click()
+    await page.getByLabel("Name", { exact: true }).fill(name)
+    await page.getByRole("button", { name: "Save and generate voice" }).click()
+    await page.getByRole("button", { name: "Pair the phone" }).click()
+    await expect(page.locator("#sync-status")).toContainText("up to date")
+    return page.evaluate(() => (window as unknown as { __pairUrl: string }).__pairUrl)
+  }
+  const urlA = await desk(a, "Ketchup")
+  // A second visitor (another browser) starts empty: nothing from the first visitor
+  const pageB = await b.newPage()
+  await pageB.goto("/helper.html")
+  await expect(pageB.locator("#product-list")).toContainText("No products yet")
+  await expect(pageB.locator("#sync-status")).toHaveText("Not paired")
+  await pageB.close()
+  const urlB = await desk(b, "Mustard")
+  expect(urlB).not.toBe(urlA)
+  await a.close(); await b.close()
+})
+
 test("helper pairs the phone once; products then reach it silently; the user picks one up and hears it", async ({ page, context }) => {
   const lists = await fakeBackend(context)
 
   // Helper desk
   await page.goto("/helper.html")
   await audit(page, "helper empty")
-  await page.getByRole("button", { name: "Helper code" }).click()
-  await page.getByLabel("Code", { exact: true }).fill("TESTCODE")
-  await page.getByRole("button", { name: "Save", exact: true }).click()
   await page.getByRole("button", { name: "New product" }).click()
   await page.getByLabel("Name", { exact: true }).fill("Cornflakes")
   await page.getByLabel(/Spoken note/).fill("Breakfast cereal")

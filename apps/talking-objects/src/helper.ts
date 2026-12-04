@@ -1,7 +1,7 @@
 // Helper desk: create products, generate their voice (ElevenLabs via the backend), print stickers, pair the phone once by QR.
 // After pairing, every save or delete updates the phone's list (silent sync).
 import QRCode from "qrcode"
-import { createList, deleteList, generateVoice, LIST_ID, pushList, voiceStatus } from "./api.js"
+import { createSession, deleteList, generateVoice, LIST_ID, pushList, voiceStatus, type Session } from "./api.js"
 import { kv } from "./db.js"
 import { allocate, DEFAULT_STICKER, layout, newProductId, productSchema, stickerCount, type Container, type Kit, type Product } from "./model.js"
 import { PHRASES } from "./phrases.js"
@@ -10,8 +10,8 @@ import { printStickers } from "./print.js"
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const products = kv<Product>("talking-objects-helper-products")
 const audioDb = kv<string>("talking-objects-helper-audio")
-const CODE_KEY = "talking-objects-helper-code"
-const PAIR_KEY = "talking-objects-helper-list"
+// This desk's session (list id + write key) and whether its QR code was shown. Other visitors never share them.
+const SESSION_KEY = "talking-objects-helper-session", PAIRED_KEY = "talking-objects-helper-paired"
 let list: Product[] = []
 let editing: Product | null = null
 const say = (t: string) => { $("editor-status").textContent = t }
@@ -92,9 +92,10 @@ async function save(e: Event): Promise<void> {
   editing = p
   $("btn-delete").hidden = false
   say(`Saved. ${keep ? "" : "New stickers allocated: print them before use. "}Generating voice…`)
-  const r = await generateVoice(PHRASES.announce(p.name, p.note), code())
+  let r: Awaited<ReturnType<typeof generateVoice>>
+  try { r = await generateVoice(PHRASES.announce(p.name, p.note), await ensureSession()) } catch { r = { error: "offline" } }
   if ("audio" in r) { await audioDb.set(p.id, r.audio); say("Saved with its voice. Press Listen to check it.") }
-  else { await audioDb.del(p.id); say(r.error === "voice-not-configured" ? "Saved. The ElevenLabs voice is not configured yet: the phone will use its own voice." : r.error === "bad-code" ? "Saved, but the helper code is wrong: the voice was not generated." : "Saved. Voice generation failed: the phone will use its own voice.") }
+  else { await audioDb.del(p.id); say(r.error === "voice-not-configured" ? "Saved. The ElevenLabs voice is not configured yet: the phone will use its own voice." : r.error === "daily-limit" ? "Saved. The demo's daily voice limit is reached: the phone will use its own voice." : "Saved. Voice generation failed: the phone will use its own voice.") }
   void refreshVoiceBadge(r)
   void sync()
 }
@@ -115,9 +116,18 @@ async function remove(): Promise<void> {
   void sync()
 }
 
-const code = () => localStorage.getItem(CODE_KEY) ?? ""
-
-const listId = () => { const id = localStorage.getItem(PAIR_KEY) ?? ""; return LIST_ID.test(id) ? id : "" }
+function session(): Session | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null") as Session | null
+    return s && LIST_ID.test(s.id) && LIST_ID.test(s.key) ? s : null
+  } catch { return null }
+}
+async function ensureSession(): Promise<Session> {
+  const s = session() ?? (await createSession())
+  localStorage.setItem(SESSION_KEY, JSON.stringify(s))
+  return s
+}
+const paired = () => !!session() && localStorage.getItem(PAIRED_KEY) === "1"
 const syncText = (t: string) => { $("sync-status").textContent = t }
 const time = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
 
@@ -130,14 +140,14 @@ async function currentKit(): Promise<Kit> {
 /** Sends the whole list to the paired phone. Later calls wait for the running one, then send the latest state. */
 let syncing: Promise<void> | null = null, again = false
 async function sync(): Promise<void> {
-  const id = listId()
-  if (!id) { syncText("Not paired"); return }
+  const s = session()
+  if (!s || !paired()) { syncText("Not paired"); return }
   if (syncing) { again = true; return syncing }
   syncing = (async () => {
     do {
       again = false
       syncText("Paired · syncing…")
-      try { await pushList(id, await currentKit(), code()); syncText(`Paired · up to date (${time()})`) }
+      try { await pushList(s, await currentKit()); syncText(`Paired · up to date (${time()})`) }
       catch (err) { syncText(`Paired · not synced: ${(err as Error).message} It will retry on the next change.`) }
     } while (again)
   })()
@@ -145,10 +155,9 @@ async function sync(): Promise<void> {
 }
 
 async function pair(): Promise<void> {
-  if (!code()) { $<HTMLDialogElement>("code-dialog").showModal(); return }
   try {
-    let id = listId()
-    if (!id) { id = await createList(code()); localStorage.setItem(PAIR_KEY, id) }
+    const { id } = await ensureSession()
+    localStorage.setItem(PAIRED_KEY, "1")
     await sync()
     const url = new URL(`index.html?pair=${id}`, location.href).toString()
     $<HTMLImageElement>("qr").src = await QRCode.toDataURL(url, { margin: 1, width: 560, color: { dark: "#111827", light: "#ffffff" } })
@@ -159,17 +168,17 @@ async function pair(): Promise<void> {
 }
 
 async function unpair(): Promise<void> {
-  const id = listId()
-  if (!id || !confirm("Unpair the phone? It will forget all products on its next update.")) return
-  try { await deleteList(id, code()); localStorage.removeItem(PAIR_KEY); $("pair").hidden = true; syncText("Not paired") }
+  const s = session()
+  if (!s || !paired() || !confirm("Unpair the phone? It will forget all products on its next update.")) return
+  try { await deleteList(s); localStorage.removeItem(SESSION_KEY); localStorage.removeItem(PAIRED_KEY); $("pair").hidden = true; syncText("Not paired") }
   catch (err) { alert((err as Error).message) }
 }
 
 async function refreshVoiceBadge(last?: Awaited<ReturnType<typeof generateVoice>>): Promise<void> {
   const b = $("voice-badge")
-  const st = last ? ("audio" in last ? "ready" : last.error === "voice-failed" ? "voice-not-configured" : last.error) : await voiceStatus(code())
+  const st = last ? ("audio" in last ? "ready" : last.error === "voice-failed" || last.error === "bad-session" ? "voice-not-configured" : last.error) : await voiceStatus()
   b.className = `badge ${st === "ready" ? "ok" : "warn"}`
-  b.textContent = st === "ready" ? "Voice: ElevenLabs" : st === "bad-code" ? "Voice: wrong helper code" : st === "offline" ? "Voice: offline" : "Voice: device voice (ElevenLabs not configured)"
+  b.textContent = st === "ready" ? "Voice: ElevenLabs" : st === "daily-limit" ? "Voice: device voice (demo daily limit reached)" : st === "offline" ? "Voice: offline" : "Voice: device voice (ElevenLabs not configured)"
 }
 
 $("btn-new").addEventListener("click", () => open(null))
@@ -183,8 +192,4 @@ $("btn-pair").addEventListener("click", () => void pair())
 $("btn-unpair").addEventListener("click", () => void unpair())
 $("btn-pair-close").addEventListener("click", () => { $("pair").hidden = true })
 addEventListener("online", () => void sync())
-$("btn-code").addEventListener("click", () => { $<HTMLInputElement>("f-code").value = code(); $<HTMLDialogElement>("code-dialog").showModal() })
-$<HTMLDialogElement>("code-dialog").addEventListener("close", () => {
-  if ($<HTMLDialogElement>("code-dialog").returnValue === "save") { localStorage.setItem(CODE_KEY, $<HTMLInputElement>("f-code").value.trim().toUpperCase()); void refreshVoiceBadge() }
-})
-void load().then(() => { syncText(listId() ? "Paired" : "Not paired"); return refreshVoiceBadge() })
+void load().then(() => { syncText(paired() ? "Paired" : "Not paired"); return refreshVoiceBadge() })
