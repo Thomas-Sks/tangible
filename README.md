@@ -1,7 +1,7 @@
 # Tangible
 
 Tangible turns physical objects carrying printed ArUco markers into high-level interaction events for any web app:
-`appear`, `focus`, `moved`, `rotated`, `tilted`, `faceChanged`, `placedOn` / `liftedFrom`, `near` / `apart`,
+`appear`, `focus`, `moved`, `rotated`, `tilted`, `faceChanged` / `upFaceChanged`, `placedOn` / `liftedFrom`, `near` / `apart`,
 `enterZone` / `leaveZone`, and `uncertain` / `ambiguous` when it is not sure. The camera can be fixed or moving,
 above, in front, at the side, on the head or in the hand. Markers can sit on any surface at any orientation.
 
@@ -34,7 +34,7 @@ handlers with an injected output, a JSON scene and a replay test).
 pnpm install
 pnpm check                                  # types, architecture rules, vocabulary lint, all tests
 pnpm --filter @tangible/devtools dev        # live page: camera, overlay, event log, recorder, marker sheets
-pnpm replay fixtures/data/ghost-cubes.jsonl <registry.json>
+pnpm replay fixtures/data/ghost-chess.jsonl video/capture/chess-registry.json   # prints the events; --json for machine output
 pnpm e2e                                    # Chrome fake camera, full browser chain
 ```
 
@@ -70,7 +70,7 @@ The same task, "flip a card to turn a page", given to two fresh agents. The judg
 - The core has no application vocabulary. `pnpm lint:vocab` enforces a deny-list.
 - The core imports only zod, never the kit, apps, DOM or wall clock. `pnpm lint:arch` and `pnpm lint:purity` enforce this.
 - Ghost use cases must pass without changing the core. If one fails on a valid scene, fix the core, not the test.
-- With a moving camera and no reference, absolute events (`moved`, `placedOn`, `liftedFrom`) are switched off rather than guessed.
+- With a moving camera and no visible reference, `moved`, `placedOn`, `liftedFrom`, `enterZone` and `leaveZone` are switched off rather than guessed, and a twist that could be the head turning is reported as `uncertain` (`unobservable`), not as `rotated`. Each event declares what it needs in `EVENT_CATALOG[name].requires`.
 
 ## Talking Objects (app 1)
 

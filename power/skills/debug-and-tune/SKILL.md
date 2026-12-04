@@ -31,11 +31,16 @@ Pass changes as `thresholds` (deep partial), also to `explain_events` to try the
 | `near` fires too early or never, `apart` never re-arms | `near.near` / `near.apart` (metres between origins; `apart` must exceed `near`) |
 | `rotated` late or never while the hand keeps moving | `rotated.mode: "step"` and `rotated.angleDeg` as notch size |
 | `rotated` fires on small wobbles | raise `rotated.angleDeg`; `stable.radius` / `stable.rotDeg` define still |
-| `moved` missing | `moved.distance` (2 cm); absolute events need a fixed camera or a known reference |
+| `moved` missing | `moved.distance` (2 cm); `moved` needs a world frame (fixed camera, or a visible reference) |
+| `placedOn`, `liftedFrom`, `enterZone`, `leaveZone` missing | they need a visible reference (a fixed camera holds a hidden one for 2 s, a mobile one does not); a fixed camera that never sees the reference is not enough |
+| `uncertain` with reason `unobservable` | not a threshold problem: the set-up cannot tell head turn from object turn (mobile camera, no reference, no gravity or object lying flat, no other visible object), or the top face with unknown up. Add a reference marker, gravity samples or a second visible object |
+| `upFaceChanged` or `tilted` never fires | needs an up: a visible or held reference, or gravity samples; `ObjectState.upFace` is `null` while up is unknown or the object rests on an edge |
 | `uncertain` instead of the event (including `appear`) | `confidence.min` (0.4), `confidence.ramps` for small stickers or grazing views; first improve the print size, light, distance |
 | `ambiguous` on `rotated` / `tilted` | planar pose ambiguity above `confidence.ambiguityLimit` (0.6); see the pose, not only the thresholds |
 | zone or surface events stop or never start | reference visibility (fixed camera holds it 2 s, mobile does not); the first evaluation emits nothing |
-| `faceChanged` or a hidden turn missing | `continuity.reappearMs` (2000), `faceChanged.stableMs` |
+| `faceChanged` or a hidden turn missing | `continuity.reappearMs` (2000), `faceChanged.stableMs`. `faceChanged` follows the best-seen face, not the top one |
+| a `thresholds` key has no effect | unknown keys throw (`thresholds.apear: unknown key`); a handler error is in the console and in `t.errors()` |
+| `unfocus` or `disappear` later than configured | they wait at least 1.5 times the median frame interval of a slow source |
 
 ## Step 5: Mind the estimated-intrinsics cap
 A live `browserCamera` reports `source: "estimated"` unless given intrinsics whose width and height equal the video size exactly. Estimated confidence is capped at `confidence.estimatedIntrinsicsCap` (0.7). Synthetic scenes are labelled "calibrated", so a replay test can pass with confidence the live camera never reaches. Never assert confidence above 0.7 for live use. Reproduce live values by giving the scene full intrinsics with `source: "estimated"`, then calibrate the camera or raise the cap knowingly. A recorded session already carries the real intrinsics source.

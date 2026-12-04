@@ -1,6 +1,7 @@
 import type { SceneCase } from "./common.js"
 import { ghostChess } from "./ghost-chess.js"
 import { ghostCubes } from "./ghost-cubes.js"
+import { ghostCubesHead, ghostCubesHeadNoUp } from "./ghost-cubes-head.js"
 import { ghostDial } from "./ghost-dial.js"
 import { ghostVolumeKnob } from "./ghost-volume-knob.js"
 import { ghostEscape } from "./ghost-escape.js"
@@ -13,4 +14,4 @@ import { matrixOverheadFlat } from "./matrix-overhead-flat.js"
 import { matrixSideGrazing } from "./matrix-side-grazing.js"
 
 export const matrix: readonly SceneCase[] = [matrixOverheadFlat, matrixFrontWall, matrixSideGrazing, matrixHeadHeld, matrixHandCube]
-export const ghosts: readonly SceneCase[] = [ghostChess, ghostInventory, ghostEscape, ghostMuseum, ghostCubes, ghostDial, ghostVolumeKnob]
+export const ghosts: readonly SceneCase[] = [ghostChess, ghostInventory, ghostEscape, ghostMuseum, ghostCubes, ghostCubesHead, ghostCubesHeadNoUp, ghostDial, ghostVolumeKnob]

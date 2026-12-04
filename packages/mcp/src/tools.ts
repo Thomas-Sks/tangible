@@ -1,7 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs"
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path"
+import { pathToFileURL } from "node:url"
+import type { z } from "zod"
 import {
-  createRegistry, DICTIONARY_SIZES, defaultThresholds, EVENT_CATALOG, EVENT_NAMES, presets,
+  ABSOLUTE_EVENTS, createRegistry, DICTIONARY_SIZES, defaultThresholds, EVENT_CATALOG, EVENT_NAMES, presets, REFERENCE_EVENTS,
   type EventName, type Registry, type RegistryError, type TangibleEvent,
 } from "@tangible/core"
 import { checkAll, parseJsonl, runFixture, sceneFromJson, synthesize, toJsonl, type Expectation } from "@tangible/core/testing"
@@ -12,7 +14,32 @@ import { explain } from "./explain.js"
 export const WRITABLE = ["apps/", "fixtures/", "print/", "registries/", ".kiro/specs/"] as const
 const PROTECTED_NAMES = new Set(["package.json", "tsconfig.json", "pnpm-lock.yaml", "vite.config.ts", ".npmrc"])
 
-/** All file arguments are resolved inside the workspace root; anything outside is refused. Writes are limited further. */
+const GHOST = [/^fixtures\/scenes\/ghost-/i, /^fixtures\/data\/ghost-/i, /^fixtures\/harness\.ts$/i, /^fixtures\/ghost\.test\.ts$/i]
+
+export interface WriteOptions {
+  /** Allow creating a protected project file (package.json...) that does not exist yet. */
+  create?: boolean | undefined
+  /** Replace an existing file. Never applies to ghost fixtures. */
+  overwrite?: boolean | undefined
+  /** Edit an existing file in place (registry tools). */
+  edit?: boolean | undefined
+  /** Allowed file extensions, lower case with the dot. */
+  exts?: readonly string[] | undefined
+}
+
+/** Resolve symlinks of the deepest existing ancestor, so a link inside the workspace cannot point a write outside it. */
+function realish(abs: string): string {
+  let cur = abs
+  const rest: string[] = []
+  while (!existsSync(cur)) {
+    const up = dirname(cur)
+    if (up === cur) break
+    rest.unshift(basename(cur)); cur = up
+  }
+  return join(realpathSync(cur), ...rest)
+}
+
+/** All file arguments are resolved inside the workspace root (symlinks included); anything outside is refused. Writes are limited further. */
 export class Workspace {
   readonly root: string
   constructor(root: string) { this.root = resolve(root) }
@@ -20,20 +47,53 @@ export class Workspace {
     const abs = resolve(this.root, p)
     const rel = relative(this.root, abs)
     if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`Path ${p} is outside the workspace ${this.root}`)
+    const real = relative(realpathSync(this.root), realish(abs))
+    if (real.startsWith("..") || isAbsolute(real)) throw new Error(`Path ${p} is outside the workspace ${this.root} (symbolic link)`)
     return abs
   }
   read(p: string): string { return readFileSync(this.path(p), "utf8") }
-  write(p: string, content: string | Uint8Array, opts: { create?: boolean } = {}): string {
+  write(p: string, content: string | Uint8Array, opts: WriteOptions = {}): string {
     const abs = this.path(p)
     const rel = relative(this.root, abs).split(sep).join("/")
+    if (GHOST.some((g) => g.test(rel))) throw new Error(`Refusing to write ${rel}: ghost use-case fixtures and their harness are read-only for tools`)
     if (!WRITABLE.some((w) => rel.startsWith(w))) throw new Error(`Refusing to write ${rel}: tools may only write under ${WRITABLE.join(", ")}`)
     if (rel.split("/").some((part) => part === ".git" || part === "node_modules")) throw new Error(`Refusing to write ${rel}`)
+    if (opts.exts && !opts.exts.includes(extname(rel).toLowerCase())) throw new Error(`Refusing to write ${rel}: this tool only writes ${opts.exts.join(" or ")} files`)
     const base = rel.split("/").pop()!
-    if (PROTECTED_NAMES.has(base) && (!opts.create || existsSync(abs))) throw new Error(`Refusing to overwrite ${rel}: project files are not writable by tools`)
+    const exists = existsSync(abs)
+    if (PROTECTED_NAMES.has(base) && (!opts.create || exists)) throw new Error(`Refusing to overwrite ${rel}: project files are not writable by tools`)
+    if (exists && !opts.overwrite && !opts.edit) throw new Error(`${rel} already exists. Pass overwrite: true to replace it.`)
     mkdirSync(dirname(abs), { recursive: true })
     writeFileSync(abs, content)
     return relative(this.root, abs)
   }
+}
+
+const REGISTRY_FILE: WriteOptions = { edit: true, exts: [".json"] }
+
+// ---- data schema -------------------------------------------------------------------------------------------------
+
+export interface DataSchemaInput { registryPath?: string | undefined; dataSchemaPath?: string | undefined }
+
+/**
+ * The app's `data` schema: the module at dataSchemaPath (under apps/), or apps/<name>/src/data.ts when the registry
+ * lives under apps/<name>/. The module exports `dataSchema` (zod) as scaffolded apps do; a default export also works.
+ */
+export async function loadDataSchema(ws: Workspace, i: DataSchemaInput): Promise<z.ZodType | undefined> {
+  let rel = i.dataSchemaPath
+  if (rel === undefined) {
+    const app = /^apps\/([^/]+)\//.exec((i.registryPath ?? "").replace(/^\.\//, ""))
+    if (!app || !existsSync(ws.path(`apps/${app[1]}/src/data.ts`))) return undefined
+    rel = `apps/${app[1]}/src/data.ts`
+  }
+  const abs = ws.path(rel)
+  if (!/^apps\/.+\.(ts|js|mjs)$/.test(relative(ws.root, abs).split(sep).join("/")) || !existsSync(abs)) {
+    throw new Error(`dataSchemaPath must be an existing .ts/.js module under apps/ (for example apps/<name>/src/data.ts) exporting \`dataSchema\`: ${rel}`)
+  }
+  const mod = (await import(/* @vite-ignore */ `${pathToFileURL(abs).href}?v=${statSync(abs).mtimeMs}&lang.ts`)) as { dataSchema?: unknown; default?: unknown }
+  const schema = mod.dataSchema ?? mod.default
+  if (!schema || typeof (schema as z.ZodType).safeParse !== "function") throw new Error(`${rel} must export a zod schema named \`dataSchema\``)
+  return schema as z.ZodType
 }
 
 type RegistryInput = { registryPath?: string | undefined; registry?: unknown }
@@ -48,7 +108,15 @@ function rawRegistry(ws: Workspace, i: RegistryInput): unknown {
 export function listEvents() {
   return {
     events: EVENT_NAMES.map((name) => ({ name, ...EVENT_CATALOG[name] })),
-    note: "Absolute events need a fixed camera or a visible reference. uncertain/ambiguous replace an event the core is not sure of.",
+    requirements: {
+      none: "always possible",
+      worldFrame: "a fixed camera, or a visible reference (a reference is also held for continuity.reappearMs with a fixed camera)",
+      reference: "a reference visible, or held (fixed camera only) for continuity.reappearMs: a fixed camera that sees no reference cannot emit them",
+      up: "a known up: a visible or held reference (its z axis) or a gravity sample",
+    },
+    absoluteEvents: ABSOLUTE_EVENTS,
+    referenceEvents: REFERENCE_EVENTS,
+    note: `Each event's \`requires\` says what the camera set-up must provide. ABSOLUTE_EVENTS (${ABSOLUTE_EVENTS.join(", ")}) need a world frame; REFERENCE_EVENTS (${REFERENCE_EVENTS.join(", ")}) also need a visible or held reference. uncertain/ambiguous replace an event the core is not sure of.`,
     defaultThresholds,
     presets,
   }
@@ -56,12 +124,13 @@ export function listEvents() {
 
 // ---- validate_registry -------------------------------------------------------------------------------------------
 
-export function validateRegistry(ws: Workspace, i: RegistryInput): { ok: true; summary: string } | { ok: false; errors: readonly RegistryError[] } {
+export async function validateRegistry(ws: Workspace, i: RegistryInput & DataSchemaInput): Promise<{ ok: true; summary: string } | { ok: false; errors: readonly RegistryError[] }> {
   let raw: unknown
   try { raw = rawRegistry(ws, i) } catch (e) {
     return { ok: false, errors: [{ path: "(file)", expected: "valid JSON", received: (e as Error).message, hint: "Fix the JSON syntax." }] }
   }
-  const r = createRegistry(raw)
+  const dataSchema = await loadDataSchema(ws, i)
+  const r = createRegistry(raw, dataSchema ? { dataSchema } : {})
   if (!r.ok) return r
   return { ok: true, summary: summarize(r.registry) }
 }
@@ -81,6 +150,8 @@ export interface RegisterObjectInput {
   cubeSize?: number | undefined
   markerSize: number
   data?: unknown
+  /** Zod schema of `data` (see loadDataSchema); the server loads it from the app. */
+  dataSchema?: z.ZodType | undefined
 }
 
 const CUBE: Record<string, { position: (h: number) => [number, number, number]; rotation: [number, number, number, number] }> = {
@@ -95,6 +166,7 @@ const CUBE: Record<string, { position: (h: number) => [number, number, number]; 
 /** Add an object (or reference) to a registry file, allocating free marker ids. Validates before writing. */
 export function registerObject(ws: Workspace, i: RegisterObjectInput) {
   const path = i.registryPath
+  ws.path(path)
   const raw = (existsSync(ws.path(path)) ? JSON.parse(ws.read(path)) : { version: 1, objects: [], references: [] }) as {
     dictionary?: string; objects?: Array<Record<string, unknown>>; references?: Array<Record<string, unknown>>
   }
@@ -115,9 +187,9 @@ export function registerObject(ws: Workspace, i: RegisterObjectInput) {
   const entry: Record<string, unknown> = { id: i.id, markers, ...(i.data !== undefined && i.kind !== "reference" ? { data: i.data } : {}) }
   if (i.kind === "reference") raw.references.push(entry)
   else raw.objects.push(entry)
-  const check = createRegistry(raw)
+  const check = createRegistry(raw, i.dataSchema ? { dataSchema: i.dataSchema } : {})
   if (!check.ok) return { ok: false as const, errors: check.errors }
-  ws.write(path, `${JSON.stringify(raw, null, 2)}\n`)
+  ws.write(path, `${JSON.stringify(raw, null, 2)}\n`, REGISTRY_FILE)
   return { ok: true as const, markerIds: ids, entry, next: `Print the markers: generate_marker_sheet { "registryPath": "${path}" }` }
 }
 
@@ -136,6 +208,7 @@ export interface AddZoneInput {
   radius?: number | undefined
   /** Replace an existing zone with the same id (default: refuse). */
   replace?: boolean | undefined
+  dataSchema?: z.ZodType | undefined
 }
 export interface AddSurfaceInput {
   registryPath: string
@@ -148,10 +221,11 @@ export interface AddSurfaceInput {
   /** Surface pose in the reference frame; default is the marker plane itself. */
   pose?: { position: Vec3Tuple; rotation?: [number, number, number, number] | undefined } | undefined
   replace?: boolean | undefined
+  dataSchema?: z.ZodType | undefined
 }
 
 /** Shared by add_zone and add_surface: edit one list of a reference, validate with the core schema, then write. */
-function editReference(ws: Workspace, i: { registryPath: string; reference: string; id: string; replace?: boolean | undefined }, list: "zones" | "surfaces", entry: Record<string, unknown>) {
+function editReference(ws: Workspace, i: { registryPath: string; reference: string; id: string; replace?: boolean | undefined; dataSchema?: z.ZodType | undefined }, list: "zones" | "surfaces", entry: Record<string, unknown>) {
   if (!existsSync(ws.path(i.registryPath))) throw new Error(`Registry ${i.registryPath} does not exist. Create it with register_object first.`)
   const raw = JSON.parse(ws.read(i.registryPath)) as { references?: Array<Record<string, unknown>> }
   const refs = raw.references ?? []
@@ -164,9 +238,9 @@ function editReference(ws: Workspace, i: { registryPath: string; reference: stri
   if (at >= 0) items[at] = entry
   else items.push(entry)
   ref[list] = items
-  const check = createRegistry(raw)
+  const check = createRegistry(raw, i.dataSchema ? { dataSchema: i.dataSchema } : {})
   if (!check.ok) return { ok: false as const, errors: check.errors }
-  ws.write(i.registryPath, `${JSON.stringify(raw, null, 2)}\n`)
+  ws.write(i.registryPath, `${JSON.stringify(raw, null, 2)}\n`, REGISTRY_FILE)
   return { ok: true as const, replaced: at >= 0, entry, summary: summarize(check.registry), [list]: items.map((x) => x.id as string) }
 }
 
@@ -195,7 +269,7 @@ export function addSurface(ws: Workspace, i: AddSurfaceInput) {
 
 // ---- generate_marker_sheet ---------------------------------------------------------------------------------------
 
-export interface SheetInput { outPath: string; registryPath?: string | undefined; ids?: number[] | undefined; sizeMm?: number | undefined; title?: string | undefined }
+export interface SheetInput { outPath: string; registryPath?: string | undefined; ids?: number[] | undefined; sizeMm?: number | undefined; title?: string | undefined; overwrite?: boolean | undefined }
 
 /** Write a printable PDF (and SVG preview of page 1). Sizes come from the registry when one is given. */
 export function generateMarkerSheet(ws: Workspace, i: SheetInput) {
@@ -214,18 +288,21 @@ export function generateMarkerSheet(ws: Workspace, i: SheetInput) {
   }
   // markerSheet throws a readable error for dictionaries it cannot draw yet, instead of printing wrong markers.
   const sheet = markerSheet({ markers, dictionary, title: i.title ?? `Tangible markers (${dictionary}). Print at 100% scale, then measure one marker.` })
-  const pdf = ws.write(i.outPath, sheet.pdf)
-  const svg = ws.write(i.outPath.replace(/\.pdf$/i, "") + ".page1.svg", sheet.svgPages[0]!)
+  const svgPath = i.outPath.replace(/\.pdf$/i, "") + ".page1.svg"
+  // Check both targets before writing either, so a refusal leaves nothing half written.
+  if (!i.overwrite && existsSync(ws.path(svgPath))) throw new Error(`${svgPath} already exists. Pass overwrite: true to replace it.`)
+  const pdf = ws.write(i.outPath, sheet.pdf, { overwrite: i.overwrite, exts: [".pdf"] })
+  const svg = ws.write(svgPath, sheet.svgPages[0]!, { overwrite: i.overwrite, exts: [".svg"] })
   return { ok: true as const, pdf, svgPreview: svg, pages: sheet.pages, markers: markers.length }
 }
 
 // ---- synthesize_fixture / run_replay ----------------------------------------------------------------------------
 
-export function synthesizeFixture(ws: Workspace, i: { scene: unknown; registryPath?: string | undefined; registry?: unknown; outPath: string }) {
+export function synthesizeFixture(ws: Workspace, i: { scene: unknown; registryPath?: string | undefined; registry?: unknown; outPath: string; overwrite?: boolean | undefined }) {
   const r = createRegistry(rawRegistry(ws, i))
   if (!r.ok) return { ok: false as const, errors: r.errors }
   const fixture = synthesize(sceneFromJson(i.scene), r.registry)
-  const path = ws.write(i.outPath, toJsonl(fixture))
+  const path = ws.write(i.outPath, toJsonl(fixture), { overwrite: i.overwrite, exts: [".jsonl"] })
   const seen = new Set(fixture.frames.flatMap((f) => f.markers.map((m) => m.id)))
   return { ok: true as const, path, frames: fixture.frames.length, markersSeen: [...seen].sort((a, b) => a - b) }
 }
@@ -272,6 +349,8 @@ export function explainEvents(ws: Workspace, i: ExplainInput) {
 
 // ---- scaffold_app ------------------------------------------------------------------------------------------------
 
+const SCAFFOLD_EXTS = [".json", ".ts", ".html"]
+
 export interface ScaffoldInput { name: string; preset: keyof typeof presets; goal: string }
 
 /** Create a new app as a composition root (registry + camera + handlers), with a replay test and a Kiro spec. */
@@ -281,18 +360,19 @@ export function scaffoldApp(ws: Workspace, i: ScaffoldInput) {
   const dir = `apps/${i.name}`
   if (existsSync(ws.path(dir))) throw new Error(`${dir} already exists`)
   const files = templateFiles(i)
-  const written = Object.entries(files).map(([p, c]) => ws.write(join(dir, p), c, { create: true }))
+  const written = Object.entries(files).map(([p, c]) => ws.write(join(dir, p), c, { create: true, exts: SCAFFOLD_EXTS }))
   const tpl = ws.path(".kiro/templates/app-spec")
   if (existsSync(tpl)) {
     for (const f of readdirSync(tpl)) {
       const target = `.kiro/specs/${i.name}/${f}`
       if (existsSync(ws.path(target))) continue // never overwrite an existing spec
-      written.push(ws.write(target, readFileSync(join(tpl, f), "utf8").replaceAll("<App name>", i.name).replace("One sentence: who, what problem.", i.goal)))
+      written.push(ws.write(target, readFileSync(join(tpl, f), "utf8").replaceAll("<App name>", () => i.name).replace("One sentence: who, what problem.", () => i.goal), { exts: [".md"] }))
     }
   }
   return {
     ok: true as const, written,
     next: [
+      "Run `pnpm install` at the repository root now: the new app is a workspace package and has no node_modules until you do (typecheck, tests and `pnpm dev` need it).",
       `Edit ${dir}/src/registry.json (or use register_object) and ${dir}/src/handlers.ts.`,
       `Describe a test scene in ${dir}/src/scene.json, then run: pnpm vitest run ${dir}`,
       "Do not change packages/core for this app. If you think you must, name a second use case that needs it.",

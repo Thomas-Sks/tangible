@@ -12,7 +12,10 @@ Tangible is a template for web apps driven by printed ArUco markers: a pure Type
 - No application words in the core (no card, medicine, table, voice...). `pnpm lint` enforces a deny-list.
 - Something goes into the core or a kit package only if two different use cases need it; otherwise it stays in the app.
 - Ghost use-case tests (`fixtures/scenes/ghost-*`) must pass without being edited. If one fails, fix the core, not the test.
-- Never invent events: when unsure, the core emits `uncertain` or `ambiguous`.
+- Never invent events: when unsure, the core emits `uncertain` (`low-confidence` or `unobservable`) or `ambiguous`.
+- What an event needs from the camera set-up is defined once, in `EVENT_CATALOG[name].requires` (`none`, `worldFrame`, `reference`, `up`) with `ABSOLUTE_EVENTS` and `REFERENCE_EVENTS` in `catalog.ts`. Read those; do not write another list.
+- `CameraConfig.reference` is descriptive: the engine reads `mobility`, whether a reference is visible or held, and gravity samples. A preset promises nothing.
+- Thresholds are validated strictly (unknown keys throw). Handler errors go to `console.error` and `tangible.errors()`; use `onError: (e) => { throw e }` to fail tests.
 - Never weaken dependency-cruiser rules or lints to make a change pass.
 - Live confidence is capped at 0.7 (estimated intrinsics) while synthetic scenes are "calibrated": never assert confidence > 0.7 for live use; test with `source: "estimated"` intrinsics to see live-like values.
 
@@ -21,7 +24,7 @@ Tangible is a template for web apps driven by printed ArUco markers: a pure Type
 |---|---|
 | Events, thresholds, what is observable | `.kiro/steering/events.md`, `EVENT_CATALOG` in `packages/core/src/domain/events/catalog.ts` |
 | Public API (createTangible, ports, replay) | `.kiro/steering/api.md` |
-| Registry, zones, surfaces, test scenes, app audio pattern | `.kiro/steering/app-building.md` |
+| Registry, zones, surfaces, test scenes (a frame is generated at `t = durationMs`), app audio pattern | `.kiro/steering/app-building.md` |
 | Worked recipes (zone triggers a sound, pick-up announces, flip, knob...) | `power/skills/recipes/SKILL.md` |
 | A new app | MCP tool `scaffold_app`, then `power/skills/build-tangible-app/SKILL.md` |
 | A new camera or detection source | `power/skills/add-detection-source/SKILL.md` and `detectionInputContract` |
@@ -29,4 +32,4 @@ Tangible is a template for web apps driven by printed ArUco markers: a pure Type
 | Frames, OpenCV vs Three.js axes, Safari | `.kiro/steering/pitfalls.md`, `.kiro/steering/camera.md` |
 
 ## Commands
-`pnpm check` · `pnpm test` · `pnpm lint` · `pnpm fixtures:update` (regenerate fixtures from scenes) · `pnpm replay <fixture.jsonl> <registry.json>` · `pnpm e2e` · `pnpm mcp` · `pnpm --filter @tangible/devtools dev` (live page, replays recordings in real time).
+`pnpm check` · `pnpm test` · `pnpm lint` · `pnpm fixtures:update` (regenerate fixtures from scenes) · `pnpm replay <fixture.jsonl> <registry.json>` (for example `pnpm replay fixtures/data/ghost-chess.jsonl video/capture/chess-registry.json`) · `pnpm e2e` · `pnpm mcp` · `pnpm --filter @tangible/devtools dev` (live page, replays recordings in real time).

@@ -22,6 +22,12 @@ export interface MarkerObservation {
   readonly centre: Pt
   readonly blur: number
   readonly weight: number
+  /**
+   * Set on the frame where accumulated evidence overturned the planar solution chosen so far: the pose this marker
+   * would have had on this frame without the switch (the other candidate). The pose jumps although nothing moved;
+   * callers must not compare orientations across it (the engine retakes its baselines).
+   */
+  readonly unswitched: Pose | null
 }
 
 /**
@@ -50,6 +56,7 @@ export class MarkerObserver {
     const usePrev = prev !== undefined && t - prev.t <= this.historyMs && t >= prev.t
     let best: PoseCandidate = cands[0]!
     let ambiguity = 0
+    let unswitched: Pose | null = null
     if (cands.length > 1) {
       const [x, y] = cands as [PoseCandidate, PoseCandidate]
       let other: PoseCandidate = y
@@ -67,6 +74,7 @@ export class MarkerObserver {
         if (h.frames >= MIN_FRAMES && h.sinceSwitch >= MIN_FRAMES && h.otherErr < h.chosenErr * SWITCH_RATIO) {
           ;[best, other] = [other, best]
           h = { ...h, pose: best.pose, chosenErr: h.otherErr, otherErr: h.chosenErr, sinceSwitch: 0 }
+          unswitched = other.pose
         }
       } else {
         h = { pose: best.pose, t, chosenErr: best.error, otherErr: other.error, frames: 1, sinceSwitch: MIN_FRAMES }
@@ -92,7 +100,7 @@ export class MarkerObserver {
     const sizeFrac = apparentSize(k, c)
     const sidePx = Math.sqrt(sizeFrac * k.width * k.height)
     const weight = Math.max(1e-6, cosGrazing) * sidePx / (1 + best.error)
-    return { ref, pose: best.pose, error: best.error, ambiguity, cosGrazing, sidePx, sizeFrac, centre, blur: det.blur ?? 0, weight }
+    return { ref, pose: best.pose, error: best.error, ambiguity, cosGrazing, sidePx, sizeFrac, centre, blur: det.blur ?? 0, weight, unswitched }
   }
 }
 

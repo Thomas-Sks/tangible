@@ -27,12 +27,27 @@ describe("robustness (external review)", () => {
     expect(named(runFixture(synthesize(s, one), one, { flushMs: 0 }).events, "rotated")).toEqual([])
   })
 
-  it("head camera: the object itself turned about its own axis still emits rotated", () => {
+  // Rule (second review): without reference or gravity, a twist about the object's own axis looks exactly like the
+  // head rolling. It is reported as `rotated` only when another visible object kept its orientation (the camera did
+  // not turn); alone, the core says `uncertain` (about rotated, reason unobservable) instead of guessing.
+  it("head camera: the object itself turned about its own axis emits rotated when a still object shows the head did not turn", () => {
+    const cam = lookAt([0, 0, 1.6], [0, 1, 1.4], [0, 0, 1])
+    const turn = (deg: number) => ({ position: [0.1, 0.6, 1.35] as const, rotation: quat.mul(facingY, quat.fromAxisAngle([0, 0, 1], (deg * Math.PI) / 180)) })
+    const two = loadRegistry({ version: 1, objects: [{ id: "a", markers: [{ id: 1, size: 0.05 }] }, { id: "b", markers: [{ id: 2, size: 0.05 }] }] })
+    const s: Scene = { name: "own-turn", intrinsics: k, camera: preset("egocentric"), fps: 30, durationMs: 4000, noisePx: 0.3,
+      cameraPose: still(cam), things: { a: keyframes([{ t: 0, pose: turn(0) }, { t: 1500, pose: turn(0) }, { t: 2200, pose: turn(40) }]), b: still({ position: [-0.12, 0.6, 1.4], rotation: facingY }) } }
+    const events = runFixture(synthesize(s, two), two, { flushMs: 0 }).events
+    expect(named(events, "rotated").length).toBe(1)
+    expect(named(events, "uncertain")).toEqual([])
+  })
+  it("head camera: the same turn with nothing else in view is uncertain (about rotated), not rotated", () => {
     const cam = lookAt([0, 0, 1.6], [0, 1, 1.4], [0, 0, 1])
     const turn = (deg: number) => ({ position: [0.1, 0.6, 1.35] as const, rotation: quat.mul(facingY, quat.fromAxisAngle([0, 0, 1], (deg * Math.PI) / 180)) })
     const s: Scene = { name: "own-turn", intrinsics: k, camera: preset("egocentric"), fps: 30, durationMs: 4000, noisePx: 0.3,
       cameraPose: still(cam), things: { a: keyframes([{ t: 0, pose: turn(0) }, { t: 1500, pose: turn(0) }, { t: 2200, pose: turn(40) }]) } }
-    expect(named(runFixture(synthesize(s, one), one, { flushMs: 0 }).events, "rotated").length).toBe(1)
+    const events = runFixture(synthesize(s, one), one, { flushMs: 0 }).events
+    expect(named(events, "rotated")).toEqual([])
+    expect(events.filter((e) => e.name === "uncertain" && e.about === "rotated" && e.reason === "unobservable").length).toBe(1)
   })
 
   it("step mode: a frame change (reference hidden then back) does not create notches", () => {

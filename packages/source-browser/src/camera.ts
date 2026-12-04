@@ -39,7 +39,10 @@ export interface BrowserCameraOptions {
 
 export interface BrowserCamera extends DetectionInput {
   readonly video: HTMLVideoElement
-  /** True for the front camera: the display should be mirrored; detections are never mirrored. */
+  /**
+   * True for the front camera: the display should be mirrored; detections are never mirrored.
+   * Taken from the camera actually opened (track settings, then label) once started; before that, from the requested facingMode.
+   */
   readonly mirrored: boolean
   intrinsics(): Intrinsics | null
   status(): CameraStatus
@@ -81,6 +84,8 @@ export function browserCamera(opts: BrowserCameraOptions = {}): BrowserCamera {
   let ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null
   let frames = 0
   let fpsT = 0
+  let mirrored = opts.facingMode === "user"
+  let muted = false // the video track is temporarily muted (camera taken by another app, phone call, ...)
 
   const setState = (s: CameraStatus, detail?: string) => { state = s; opts.onStatus?.(s, detail) }
 
@@ -144,7 +149,7 @@ export function browserCamera(opts: BrowserCameraOptions = {}): BrowserCamera {
     setState("recovering", why)
     try {
       await spawnWorker(gen)
-      if (gen === generation) setState(document.visibilityState === "hidden" ? "paused" : "running")
+      if (gen === generation) setState(document.visibilityState === "hidden" || muted ? "paused" : "running", muted ? "Camera muted" : undefined)
     } catch (e) {
       if (gen === generation) setState("failed", (e as Error).message)
     }
@@ -159,8 +164,35 @@ export function browserCamera(opts: BrowserCameraOptions = {}): BrowserCamera {
     })
   }
 
+  /** The camera that was really opened decides, not the one we asked for (the browser may fall back, a stream may come from elsewhere). */
+  function detectMirrored(s: MediaStream): void {
+    const track = s.getVideoTracks()[0]
+    const facing = track?.getSettings?.().facingMode
+    if (facing === "user" || facing === "environment") { mirrored = facing === "user"; return }
+    const label = track?.label ?? ""
+    if (/\b(front|user|facetime)\b/i.test(label)) mirrored = true
+    else if (/\b(back|rear|environment)\b/i.test(label)) mirrored = false
+    else mirrored = opts.facingMode === "user"
+  }
+
   function watchTracks(s: MediaStream, gen: number): void {
+    detectMirrored(s)
+    muted = false
     for (const track of s.getVideoTracks()) {
+      const onMute = () => {
+        if (gen !== generation || state === "stopped" || state === "failed") return
+        muted = true
+        setState("paused", "Camera muted")
+      }
+      track.addEventListener("mute", onMute)
+      track.addEventListener("unmute", () => {
+        if (gen !== generation || !muted) return
+        muted = false
+        if (state !== "paused" || document.visibilityState === "hidden") return
+        setState("running")
+        void video.play().catch(() => {})
+      })
+      if (track.muted) onMute()
       track.addEventListener("ended", () => {
         if (gen !== generation || state === "stopped") return
         setState("recovering", "Camera lost")
@@ -178,7 +210,7 @@ export function browserCamera(opts: BrowserCameraOptions = {}): BrowserCamera {
       video.srcObject = s
       await video.play()
       watchTracks(s, gen)
-      setState("running")
+      if (!muted) setState("running")
     } catch (e) {
       if (gen === generation) setState("failed", `Camera lost: ${(e as Error).message}`)
     }
@@ -187,6 +219,7 @@ export function browserCamera(opts: BrowserCameraOptions = {}): BrowserCamera {
   const onVisibility = () => {
     if (state === "stopped" || state === "idle" || state === "failed") return
     if (document.visibilityState === "hidden") { setState("paused"); return }
+    if (muted) { setState("paused", "Camera muted"); return }
     // iOS may end the camera while the page is in the background.
     const live = stream?.getVideoTracks().some((t) => t.readyState === "live")
     if (!live) { setState("recovering", "Camera resumed"); void reacquire(generation) }
@@ -230,7 +263,7 @@ export function browserCamera(opts: BrowserCameraOptions = {}): BrowserCamera {
     if (gen !== generation) { worker?.terminate(); worker = null; return }
     document.addEventListener("visibilitychange", onVisibility)
     fpsT = now()
-    setState(document.visibilityState === "hidden" ? "paused" : "running")
+    setState(document.visibilityState === "hidden" ? "paused" : muted ? "paused" : "running", muted ? "Camera muted" : undefined)
     loop()
   }
 
@@ -244,7 +277,7 @@ export function browserCamera(opts: BrowserCameraOptions = {}): BrowserCamera {
 
   return {
     video,
-    mirrored: opts.facingMode === "user",
+    get mirrored() { return mirrored },
     intrinsics: () => k,
     status: () => state,
     crashDetectorForTest: () => { worker?.terminate() },

@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, symlinkSync, readFileSync, rmSync, existsSync, cpSync } from "node:fs"
+import { mkdtempSync, mkdirSync, symlinkSync, readFileSync, writeFileSync, rmSync, existsSync, cpSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
-import { addSurface, addZone, explainEvents, generateMarkerSheet, listEvents, registerObject, runReplay, scaffoldApp, synthesizeFixture, validateRegistry, Workspace } from "./tools.js"
+import { addSurface, addZone, explainEvents, generateMarkerSheet, listEvents, registerObject, runReplay, loadDataSchema, scaffoldApp, synthesizeFixture, validateRegistry, Workspace } from "./tools.js"
 
 const dir = mkdtempSync(join(tmpdir(), "tangible-mcp-"))
 const ws = new Workspace(dir)
@@ -36,15 +36,24 @@ describe("MCP tools", () => {
     expect(l.events.every((e) => e.when.length > 10)).toBe(true)
   })
 
-  it("registers objects with free ids, a cube with six faces, and validates", () => {
+  it("list_events serves requires, ABSOLUTE_EVENTS and REFERENCE_EVENTS from the core catalog", () => {
+    const l = listEvents()
+    const requires = Object.fromEntries(l.events.map((e) => [e.name, e.requires]))
+    expect(requires).toMatchObject({ moved: "worldFrame", placedOn: "reference", liftedFrom: "reference", enterZone: "reference", leaveZone: "reference", tilted: "up", upFaceChanged: "up", rotated: "none" })
+    expect(l.absoluteEvents).toEqual(["moved", "placedOn", "liftedFrom", "enterZone", "leaveZone"])
+    expect(l.referenceEvents).toEqual(["placedOn", "liftedFrom", "enterZone", "leaveZone"])
+    expect(l.note).toContain("enterZone")
+  })
+
+  it("registers objects with free ids, a cube with six faces, and validates", async () => {
     expect(registerObject(ws, { registryPath: "registries/reg.json", id: "ref", kind: "reference", markerSize: 0.08 })).toMatchObject({ ok: true, markerIds: [0] })
     expect(registerObject(ws, { registryPath: "registries/reg.json", id: "box", markerSize: 0.05, faces: ["+x", "-x", "+y", "-y", "+z", "-z"], cubeSize: 0.06 })).toMatchObject({ ok: true, markerIds: [1, 2, 3, 4, 5, 6] })
     expect(() => registerObject(ws, { registryPath: "registries/reg.json", id: "box", markerSize: 0.05 })).toThrow(/already exists/)
-    expect(validateRegistry(ws, { registryPath: "registries/reg.json" })).toMatchObject({ ok: true })
+    expect(await validateRegistry(ws, { registryPath: "registries/reg.json" })).toMatchObject({ ok: true })
   })
 
-  it("reports registry errors in agent-readable form", () => {
-    const r = validateRegistry(ws, { registry: { version: 1, objects: [{ id: "x", markers: [{ id: 3, size: -1 }] }] } })
+  it("reports registry errors in agent-readable form", async () => {
+    const r = await validateRegistry(ws, { registry: { version: 1, objects: [{ id: "x", markers: [{ id: 3, size: -1 }] }] } })
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.errors[0]).toMatchObject({ path: "objects.0.markers.0.size" })
   })
@@ -99,7 +108,9 @@ describe("scaffold_app output", () => {
   for (const preset of ["overhead", "egocentric"] as const) {
     it(`a fresh ${preset} app has the shared kit wiring, typechecks and passes its replay test`, () => {
       const app = `${name}-${preset}`
-      scaffoldApp(real, { name: app, preset, goal: "Scaffold check." })
+      const scaffolded = scaffoldApp(real, { name: app, preset, goal: "Scaffold check." })
+      // The symlink below stands in for `pnpm install`; the tool itself must tell the user to run it.
+      expect(scaffolded.next[0]).toMatch(/pnpm install/)
       const appDir = join(root, "apps", app)
       const read = (p: string) => readFileSync(join(appDir, p), "utf8")
       expect(read("src/main.ts")).toMatch(/debugPanel[\s\S]*sessionRecorder|sessionRecorder[\s\S]*debugPanel/)
@@ -118,12 +129,12 @@ describe("scaffold_app output", () => {
 
 describe("add_zone / add_surface", () => {
   const path = "registries/zones.json"
-  it("adds zones and surfaces to a reference, validated by the core schema", () => {
+  it("adds zones and surfaces to a reference, validated by the core schema", async () => {
     registerObject(ws, { registryPath: path, id: "shelf", kind: "reference", markerSize: 0.08 })
     expect(addZone(ws, { registryPath: path, reference: "shelf", id: "slot", shape: "box", center: [0.1, 0, 0.03], halfExtents: [0.04, 0.04, 0.05] })).toMatchObject({ ok: true, replaced: false, zones: ["slot"] })
     expect(addZone(ws, { registryPath: path, reference: "shelf", id: "ball", shape: "sphere", center: [0, 0.1, 0], radius: 0.05 })).toMatchObject({ ok: true, zones: ["slot", "ball"] })
     expect(addSurface(ws, { registryPath: path, reference: "shelf", id: "top", size: [0.3, 0.2], contactDistance: 0.02 })).toMatchObject({ ok: true, surfaces: ["top"] })
-    expect(validateRegistry(ws, { registryPath: path })).toMatchObject({ ok: true })
+    expect(await validateRegistry(ws, { registryPath: path })).toMatchObject({ ok: true })
     expect(JSON.parse(ws.read(path)).references[0].zones).toHaveLength(2)
   })
   it("refuses unknown references, duplicate ids and invalid shapes; replace overwrites", () => {
@@ -232,6 +243,28 @@ describe("explain_events", () => {
     expect(r.camera).toEqual({ mobility: "mobile", reference: "none" })
   })
 
+  it("explains a reference event on a fixed camera that sees no reference: a fixed camera alone is not enough", () => {
+    const bare = { version: 1, objects: [{ id: "box", markers: [{ id: 1, size: 0.05 }] }] }
+    synthesizeFixture(ws, { scene: { ...scene("placed-bare", [{ t: 0, position: outside }]), things: { box: { keyframes: [{ t: 0, position: [0, 0, 0] }] } } }, registry: bare, outPath: "fixtures/fx/placed-bare.jsonl" })
+    const r = explainEvents(ws, { fixturePath: "fixtures/fx/placed-bare.jsonl", registry: bare, object: "box", event: "placedOn", camera: { mobility: "fixed", reference: "marker" } })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const checks = (r.objects[0] as { missing: { checks: Array<{ check: string; status: string; detail: string }> } }).missing.checks
+    const c = checks.find((x) => x.check === "reference visible or held")
+    expect(c).toMatchObject({ status: "fail" })
+    expect(c!.detail).toMatch(/requires: reference.*fixed camera alone is not enough/)
+  })
+
+  it("explains upFaceChanged with the trivial checks: faces and a known up", () => {
+    const fx = make("upface", [{ t: 0, position: centred }], close)
+    const r = explainEvents(ws, { fixturePath: fx, registry, object: "box", event: "upFaceChanged" })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const checks = (r.objects[0] as { missing: { checks: Array<{ check: string; status: string }> } }).missing.checks
+    expect(checks.find((c) => c.check === "multi-face object")?.status).toBe("fail")
+    expect(checks.find((c) => c.check === "up known")?.status).toBe("fail")
+  })
+
   it("reports a reference that never shows up, and leaves unknowable things as not-derivable", () => {
     const fx = make("ref-hidden", [{ t: 0, position: outside }, { t: 1500, position: inZone }], { occlusions: [{ thing: "ref", fromMs: 0, toMs: 5000 }] })
     const zone = explainEvents(ws, { fixturePath: fx, registry, object: "box", event: "enterZone" })
@@ -305,5 +338,99 @@ describe("explain_events", () => {
     expect(() => explainEvents(ws, { fixturePath: fx, registry, event: "teleported" })).toThrow(/Unknown event/)
     expect(() => explainEvents(ws, { fixturePath: "../secret.jsonl", registry })).toThrow(/outside the workspace/)
     expect(explainEvents(ws, { fixturePath: fx, registry: { version: 1, objects: [{ id: "x" }] } })).toMatchObject({ ok: false })
+  })
+})
+
+describe("locked writes", () => {
+  const root = mkdtempSync(join(tmpdir(), "tangible-lock-"))
+  const outside = mkdtempSync(join(tmpdir(), "tangible-outside-"))
+  const w = new Workspace(root)
+  afterAll(() => { rmSync(root, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }) })
+  const reg = { version: 1, objects: [{ id: "a", markers: [{ id: 1, size: 0.05 }], data: { label: "A" } }] }
+  const scene = { name: "s", camera: { mobility: "fixed", reference: "none" }, durationMs: 500, cameraPath: [{ t: 0, eye: [0, -0.5, 0], target: [0, 0, 0], up: [0, 0, 1] }], things: { a: { keyframes: [{ t: 0, position: [0, 0, 0], axis: [1, 0, 0], angleDeg: 90 }] } } }
+
+  it("a symlink inside the workspace cannot be used to write outside it", () => {
+    mkdirSync(join(root, "apps"), { recursive: true })
+    symlinkSync(outside, join(root, "apps/link"), "dir")
+    expect(() => w.write("apps/link/x.json", "{}")).toThrow(/outside the workspace/)
+    expect(() => w.write("apps/link/new/deeper/x.json", "{}")).toThrow(/outside the workspace/)
+    expect(() => registerObject(w, { registryPath: "apps/link/r.json", id: "a", markerSize: 0.05 })).toThrow(/outside the workspace/)
+    expect(existsSync(join(outside, "x.json"))).toBe(false)
+    expect(existsSync(join(outside, "r.json"))).toBe(false)
+    writeFileSync(join(outside, "secret.json"), "{}")
+    expect(() => w.read("apps/link/secret.json")).toThrow(/outside the workspace/)
+  })
+
+  it("only allows the right extension per tool", () => {
+    expect(() => registerObject(w, { registryPath: "apps/x/registry.ts", id: "a", markerSize: 0.05 })).toThrow(/\.json/)
+    expect(() => generateMarkerSheet(w, { outPath: "print/x.json", ids: [1], sizeMm: 40 })).toThrow(/\.pdf/)
+    expect(() => synthesizeFixture(w, { scene, registry: reg, outPath: "fixtures/x/new.ts" })).toThrow(/\.jsonl/)
+  })
+
+  it("refuses to overwrite existing outputs unless overwrite is true", () => {
+    expect(synthesizeFixture(w, { scene, registry: reg, outPath: "fixtures/x/f.jsonl" })).toMatchObject({ ok: true })
+    expect(() => synthesizeFixture(w, { scene, registry: reg, outPath: "fixtures/x/f.jsonl" })).toThrow(/already exists.*overwrite/)
+    expect(synthesizeFixture(w, { scene, registry: reg, outPath: "fixtures/x/f.jsonl", overwrite: true })).toMatchObject({ ok: true })
+    expect(generateMarkerSheet(w, { outPath: "print/s.pdf", ids: [1], sizeMm: 40 })).toMatchObject({ ok: true })
+    expect(() => generateMarkerSheet(w, { outPath: "print/s.pdf", ids: [1], sizeMm: 40 })).toThrow(/already exists.*overwrite/)
+    expect(generateMarkerSheet(w, { outPath: "print/s.pdf", ids: [1], sizeMm: 40, overwrite: true })).toMatchObject({ ok: true })
+    // an existing svg preview also blocks the sheet
+    w.write("print/t.page1.svg", "x")
+    expect(() => generateMarkerSheet(w, { outPath: "print/t.pdf", ids: [1], sizeMm: 40 })).toThrow(/already exists/)
+    expect(existsSync(join(root, "print/t.pdf"))).toBe(false)
+    expect(() => w.write("print/s.pdf", "x")).toThrow(/already exists/)
+  })
+
+  it("registry tools still edit the existing registry file but refuse an existing entry", () => {
+    registerObject(w, { registryPath: "registries/e.json", id: "one", markerSize: 0.05 })
+    expect(registerObject(w, { registryPath: "registries/e.json", id: "two", markerSize: 0.05 })).toMatchObject({ ok: true })
+    expect(() => registerObject(w, { registryPath: "registries/e.json", id: "two", markerSize: 0.05 })).toThrow(/already exists/)
+  })
+
+  it("ghost fixtures and the harness are read-only, even with overwrite", () => {
+    for (const p of ["fixtures/scenes/ghost-chess.ts", "fixtures/data/ghost-chess.jsonl", "fixtures/data/ghost-new.jsonl", "fixtures/harness.ts", "fixtures/ghost.test.ts", "fixtures/scenes/ghost-x/y.json"]) {
+      expect(() => w.write(p, "x", { overwrite: true }), p).toThrow(/ghost/i)
+    }
+    expect(() => synthesizeFixture(w, { scene, registry: reg, outPath: "fixtures/data/ghost-z.jsonl", overwrite: true })).toThrow(/ghost/i)
+    expect(() => registerObject(w, { registryPath: "fixtures/scenes/ghost-z.json", id: "a", markerSize: 0.05 })).toThrow(/ghost/i)
+  })
+})
+
+describe("user text in templates", () => {
+  it("keeps $ patterns in the goal literally", () => {
+    const w = new Workspace(mkdtempSync(join(tmpdir(), "tangible-dollar-")))
+    cpSync(resolve(import.meta.dirname, "../../../.kiro/templates"), join(w.root, ".kiro/templates"), { recursive: true })
+    const goal = "Costs $& and $1 $$ and $`"
+    const r = scaffoldApp(w, { name: "dollar-app", preset: "overhead", goal })
+    expect(readFileSync(join(w.root, ".kiro/specs/dollar-app/requirements.md"), "utf8")).toContain(goal)
+    expect(r.next.join("\n")).toMatch(/pnpm install/)
+    rmSync(w.root, { recursive: true, force: true })
+  })
+})
+
+describe("data schema validation", () => {
+  const w = new Workspace(mkdtempSync(join(tmpdir(), "tangible-data-")))
+  afterAll(() => rmSync(w.root, { recursive: true, force: true }))
+  const bad = { version: 1, objects: [{ id: "a", markers: [{ id: 1, size: 0.05 }], data: { label: "" } }, { id: "b", markers: [{ id: 2, size: 0.05 }], data: { label: "ok" } }] }
+  it("reports per-object data errors with dataSchemaPath or by auto-detecting apps/<name>/src/data.ts", async () => {
+    cpSync(resolve(import.meta.dirname, "../../../.kiro/templates"), join(w.root, ".kiro/templates"), { recursive: true })
+    scaffoldApp(w, { name: "typed", preset: "overhead", goal: "g" })
+    // the scaffolded data.ts extends tsconfig.base and imports zod: make both resolvable from the temp workspace
+    writeFileSync(join(w.root, "tsconfig.base.json"), "{}")
+    symlinkSync(resolve(import.meta.dirname, "../node_modules"), join(w.root, "node_modules"), "dir")
+    w.write("apps/typed/src/bad.json", JSON.stringify(bad), { overwrite: true })
+    expect(await validateRegistry(w, { registry: bad })).toMatchObject({ ok: true }) // no schema given
+    const auto = await validateRegistry(w, { registryPath: "apps/typed/src/bad.json" })
+    expect(auto.ok).toBe(false)
+    if (!auto.ok) expect(auto.errors[0]).toMatchObject({ path: expect.stringContaining("objects.0.data") })
+    const explicit = await validateRegistry(w, { registry: bad, dataSchemaPath: "apps/typed/src/data.ts" })
+    expect(explicit.ok).toBe(false)
+    expect(await validateRegistry(w, { registryPath: "apps/typed/src/registry.json" })).toMatchObject({ ok: true })
+    await expect(validateRegistry(w, { registry: bad, dataSchemaPath: "package.json" })).rejects.toThrow(/dataSchemaPath/)
+  })
+  it("register_object checks data with the schema it is given", async () => {
+    const dataSchema = (await loadDataSchema(w, { dataSchemaPath: "apps/typed/src/data.ts" }))!
+    expect(() => registerObject(w, { registryPath: "apps/typed/src/registry.json", id: "c", markerSize: 0.05, data: { label: "" }, dataSchema })).not.toThrow()
+    expect(registerObject(w, { registryPath: "apps/typed/src/registry.json", id: "c", markerSize: 0.05, data: { label: "" }, dataSchema })).toMatchObject({ ok: false })
   })
 })

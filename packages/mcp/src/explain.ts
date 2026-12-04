@@ -1,5 +1,5 @@
 import {
-  apparentSize, EVENT_NAMES, mergeThresholds, quat, vec3,
+  ABSOLUTE_EVENTS, apparentSize, EVENT_CATALOG, EVENT_NAMES, REFERENCE_EVENTS, mergeThresholds, quat, vec3,
   type CameraConfig, type DeepPartial, type EventName, type ObjectDef, type ObjectState, type PoseSnapshot, type ReferenceDef, type Registry, type TangibleEvent, type Thresholds, type Zone,
 } from "@tangible/core"
 import { objectsOfEvent, runFixture, type Fixture } from "@tangible/core/testing"
@@ -226,10 +226,10 @@ function checklist(event: EventName, c: Ctx): Check[] {
       add("focus lost long enough", "not-derivable", `needs the focus conditions to fail for focus.unfocusMs (${th.focus.unfocusMs} ms); ask with event=focus to see how long they held`)
       break
     }
-    // moved, liftedFrom and placedOn are the absolute events (need a fixed camera or a visible reference).
-    // Zones are NOT absolute: they only depend on the zone's reference being usable (see referenceUsability).
+    // moved, placedOn, liftedFrom, enterZone and leaveZone are ABSOLUTE_EVENTS; all but moved are REFERENCE_EVENTS
+    // (EVENT_CATALOG[name].requires says which). Surface and zone checks below add the per-reference details.
     case "moved": case "liftedFrom": case "placedOn": {
-      absoluteCheck(c, add)
+      absoluteCheck(c, event, add)
       if (event === "moved") {
         const frame = states.find((s) => s?.pose)
         const frameId = run.snapshots[states.indexOf(frame)]?.frame
@@ -241,7 +241,7 @@ function checklist(event: EventName, c: Ctx): Check[] {
       if (event !== "moved") surfaceChecks(c, event, add, nearestRef())
       break
     }
-    case "enterZone": case "leaveZone": zoneChecks(c, event, add); break
+    case "enterZone": case "leaveZone": absoluteCheck(c, event, add); zoneChecks(c, event, add); break
     case "near": case "apart": {
       const others = [...c.registry.objects.keys()].filter((o) => o !== c.id)
       if (others.length === 0) add("other object", "fail", "the registry has no other object")
@@ -268,6 +268,15 @@ function checklist(event: EventName, c: Ctx): Check[] {
       add("faces seen", seen.size > 1 ? "pass" : "fail", `visible face over time: ${[...seen].join(", ") || "none"}; a change must last faceChanged.stableMs (${th.faceChanged.stableMs} ms) or follow a short disappearance (continuity.reappearMs ${th.continuity.reappearMs} ms)`)
       break
     }
+    case "upFaceChanged": {
+      // Trivial checks only: whether an up direction was ever known and the top face changed. Hysteresis and timing are internal.
+      const faces = new Set(c.def.markers.map((m) => m.face))
+      add("multi-face object", faces.size > 1 ? "pass" : "fail", faces.size > 1 ? `faces: ${[...faces].join(", ")}` : "the object has one face; give each marker a distinct `face` (one marker per face)")
+      const tops = new Set(states.map((s) => s?.upFace).filter((f): f is string => !!f))
+      add("up known", tops.size > 0 ? "pass" : "fail", tops.size > 0 ? `top face over time: ${[...tops].join(", ")}` : `ObjectState.upFace was null in every frame: up is unknown (a mobile camera needs a visible reference or gravity samples), the object was never visible, or it rested on an edge. ${EVENT_CATALOG.upFaceChanged.requires === "up" ? "upFaceChanged requires a known up." : ""}`)
+      if (tops.size === 1) add("top face changes", "fail", `only one top face was seen (${[...tops][0]}); a change must hold for faceChanged.stableMs (${th.faceChanged.stableMs} ms) or follow a short disappearance (continuity.reappearMs ${th.continuity.reappearMs} ms)`)
+      break
+    }
     case "rotated": case "tilted": {
       if (event === "rotated" && th.rotated.mode === "step") add("rotation", "not-derivable", `step mode: one event per notch of ${th.rotated.angleDeg} deg of twist (notch reached at ${th.rotated.notchAt} of the spacing); the accumulated twist is internal`)
       else if (event === "rotated") {
@@ -277,23 +286,34 @@ function checklist(event: EventName, c: Ctx): Check[] {
         for (const x of poses) if (first && x.f === first.f) max = Math.max(max, (quat.angle(quat.mul(quat.conjugate(first.p.rotation), x.p.rotation)) * 180) / Math.PI)
         add("rotation", max > th.rotated.angleDeg ? "pass" : "fail", `largest rotation from the first observed pose ${r3(max)} deg vs rotated.angleDeg ${th.rotated.angleDeg}; the object must also be still afterwards (not derivable: internal baseline)`)
       } else add("inclination", "not-derivable", `needs a change of inclination of ${th.tilted.angleDeg} deg relative to the reference or gravity; the baseline is internal`)
-      if (c.camera.mobility === "mobile" && c.camera.reference === "none") add("camera", "info", "mobile camera without reference: only the twist about the object's own axis is reported")
+      if (c.camera.mobility === "mobile") add("camera", "info", "mobile camera: with a visible reference the pose is expressed against it. Without a reference, a twist counts as rotated only if gravity samples exist (object not lying flat) or another visible object kept its orientation; otherwise the core emits uncertain about rotated (reason unobservable). `camera.reference` is descriptive: the engine reads the data, not the label")
       break
     }
-    case "uncertain": case "ambiguous": add("cause", "not-derivable", "emitted when another event is gated by low confidence or pose ambiguity; none was emitted for this object")
+    case "uncertain": case "ambiguous": add("cause", "not-derivable", "emitted when another event is gated by low confidence (reason low-confidence), pose ambiguity (ambiguous, reason pose-ambiguity), or a change the camera set-up cannot attribute (uncertain, reason unobservable); none was emitted for this object")
   }
   return out
 }
 
 const stateAt2 = (snap: PoseSnapshot, id: string) => snap.objects.find((o) => o.id === id)
 
-function absoluteCheck(c: Ctx, add: (check: string, status: CheckStatus, detail: string) => void): void {
+function absoluteCheck(c: Ctx, event: EventName, add: (check: string, status: CheckStatus, detail: string) => void): void {
   const n = c.info.length
-  const ok = c.absoluteFrames > 0
+  const need = EVENT_CATALOG[event].requires
+  const absolute = (ABSOLUTE_EVENTS as readonly EventName[]).includes(event)
+  if (!absolute) return
   const refVisible = c.run.snapshots.filter((s) => s.references.some((r) => r.visible)).length
+  // Snapshot `visible` is true for a reference seen or held (a fixed camera holds a hidden one for continuity.reappearMs).
+  const camera = `camera is ${c.camera.mobility}`
+  if ((REFERENCE_EVENTS as readonly EventName[]).includes(event)) {
+    add("reference visible or held", refVisible > 0 ? "pass" : "fail",
+      refVisible > 0 ? `a reference was visible or held in ${pct(refVisible, n)}`
+        : `no reference was visible or held in any frame (${camera}). ${event} requires a reference (requires: ${need}); a fixed camera alone is not enough`)
+    return
+  }
+  const ok = c.absoluteFrames > 0
   add("absolute events enabled", ok ? "pass" : "fail",
     ok ? `enabled in ${pct(c.absoluteFrames, n)}`
-      : `disabled in every frame: camera is ${c.camera.mobility} with reference ${c.camera.reference}, and a reference marker was visible in ${pct(refVisible, n)}. Absolute events need a fixed camera or a visible reference`)
+      : `disabled in every frame: ${camera} with reference ${c.camera.reference}, and a reference marker was visible in ${pct(refVisible, n)}. ${event} requires a world frame (requires: ${need}): a fixed camera, or a visible reference`)
 }
 
 type RefState = "seen" | "held" | "hidden"

@@ -20,14 +20,25 @@ export interface TangibleOptions {
   /** Default true. Set false to register handlers before a replay source delivers its frames. */
   readonly autoStart?: boolean
   /**
-   * Called when an app handler or pose listener throws. The other handlers, the pose stream and later
-   * frames carry on. Default: the error is rethrown asynchronously (visible in the console, and it fails tests).
+   * Called when an app handler or pose listener throws. The other handlers, the pose stream and later frames carry
+   * on. Default: `console.error("[tangible] handler error", error)` when a console exists; the process never crashes
+   * (no rethrow, no unhandled rejection). Every error is also kept in `tangible.errors()`. Pass
+   * `onError: (e) => { throw e }` to make handler errors fatal (tests).
    */
   readonly onError?: (error: unknown) => void
 }
 
 const isRegistry = (r: unknown): r is Registry =>
   typeof r === "object" && r !== null && (r as Registry).markers instanceof Map && (r as Registry).objects instanceof Map
+
+/** Errors kept by `tangible.errors()` (oldest dropped first). */
+const MAX_ERRORS = 50
+
+/** The host console when there is one (browsers, Node), looked up at run time: the core has no DOM or Node types. */
+const hostConsole = (): { error: (...args: unknown[]) => void } | null => {
+  const c = (globalThis as { console?: { error?: unknown } }).console
+  return c && typeof c.error === "function" ? (c as { error: (...args: unknown[]) => void }) : null
+}
 
 /** Frames used to estimate the pipeline latency, and its upper bound (a stalled pipeline must still end focus). */
 const LATENCY_WINDOW = 15, MAX_LATENCY_MS = 1000
@@ -46,7 +57,13 @@ export async function createTangible(opts: TangibleOptions): Promise<Tangible> {
     set.add(cb)
     return () => { set!.delete(cb) }
   }
-  const report = opts.onError ?? ((error: unknown) => { void Promise.reject(error) })
+  const errors: unknown[] = []
+  const report = (error: unknown) => {
+    errors.push(error)
+    if (errors.length > MAX_ERRORS) errors.shift()
+    if (opts.onError) opts.onError(error)
+    else hostConsole()?.error("[tangible] handler error", error)
+  }
   /** App code must never break the pipeline: each handler is isolated. */
   const safe = <T>(cb: (x: T) => void, x: T) => { try { cb(x) } catch (error) { report(error) } }
   const dispatch = (events: readonly TangibleEvent[]) => {
@@ -85,6 +102,7 @@ export async function createTangible(opts: TangibleOptions): Promise<Tangible> {
       current: () => latest,
     },
     enabledEventFamilies: () => engine.enabled(),
+    errors: () => [...errors],
     dispose() {
       offFrames(); offMotion?.(); offClock?.()
       opts.source.stop()

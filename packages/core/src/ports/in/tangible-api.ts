@@ -14,6 +14,8 @@ export interface Tangible {
   readonly registry: Registry
   /** Event families currently live. Absolute events are off with a mobile camera and no visible reference (R6). */
   enabledEventFamilies(): { readonly absolute: boolean; readonly relative: boolean }
+  /** Errors thrown by app handlers and pose listeners, oldest first (the last 50). They never stop the pipeline. */
+  errors(): readonly unknown[]
   /** Start the source. Called automatically by createTangible unless `autoStart: false`. */
   start(): Promise<void>
   dispose(): void

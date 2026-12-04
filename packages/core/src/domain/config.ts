@@ -1,7 +1,14 @@
+import { validateThresholds } from "./config-schema.js"
 import { defaultOneEuro, type OneEuroConfig } from "./math/one-euro.js"
 
 export interface CameraConfig {
   readonly mobility: "fixed" | "mobile"
+  /**
+   * Descriptive only, the engine never reads it: what is actually observable is derived from the data every frame
+   * (a reference marker visible or held, a gravity sample received). Declaring "gravity" without motion samples, or
+   * "marker" without a visible reference, changes nothing; the missing information is reported with `uncertain`
+   * (reason `unobservable`) where it matters. Kept for fixture and tool compatibility.
+   */
   readonly reference: "none" | "marker" | "gravity"
 }
 
@@ -61,7 +68,13 @@ export const defaultThresholds: Thresholds = {
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] }
 
+/** Merges over the defaults and validates the result (throws a readable error on unknown keys or impossible values). */
 export function mergeThresholds(over: DeepPartial<Thresholds> | undefined): Thresholds {
+  validateThresholds(over, (o) => rawMerge(o))
+  return rawMerge(over)
+}
+
+function rawMerge(over: DeepPartial<Thresholds> | undefined): Thresholds {
   const merge = (base: any, o: any): any => {
     if (o === undefined) return base
     if (Array.isArray(base) || typeof base !== "object" || base === null) return o

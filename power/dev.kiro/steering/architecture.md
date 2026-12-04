@@ -3,21 +3,23 @@
 Versatility lives in the adapters. Few ports, each justified. No ceremony.
 
 ## Layers and allowed imports
-- `core/` imports nothing from `kit` or `apps`, nothing from the DOM, nothing external except `zod`.
-- `kit/` packages (source-*, three, speech, ...) import `core` only (and each other only when listed in the package's README).
-- `apps/` import `core` and `kit`.
-Enforced by dependency-cruiser on every save (hook). The agent must not weaken the rules to make a change pass.
+- `packages/core` imports nothing from the other packages or from `apps/`, nothing from the DOM, nothing external except `zod` (its tests may also use `vitest` and `fast-check`).
+- The other packages (`source-browser`, `source-replay`, `source-phone`, `motion-device`, `three`, `devtools`, `mcp`) are the kit. They depend on `@tangible/core`, never on `apps/`. A kit package imports another kit package only when its `package.json` lists it: today `devtools` uses `source-browser` and `source-replay`, and `mcp` uses `devtools` and `source-replay`.
+- `apps/*` import `core` and the kit.
+- No circular imports.
+Enforced by dependency-cruiser (`.dependency-cruiser.cjs`, run by `pnpm lint:arch`) and a hook on save. The agent must not weaken the rules to make a change pass. There is no `speech` package: each app owns its audio (see `app-building.md`).
 
 ## Core ports
 | Side | Port | Role |
 |---|---|---|
 | In | `DetectionInput` | Timestamped frames: camera intrinsics + per marker id and 4 pixel corners. No pose (decision B: the core computes it) |
 | In (optional) | `MotionInput` | Gravity / device orientation |
-| In | `TangibleAPI` | What apps use: `on()`, pose stream, `registry` |
+| In | `Tangible` (`ports/in/tangible-api.ts`) | What apps use: `on()`, `onRule()`, `poses`, `registry`, `enabledEventFamilies()`, `errors()`, `start()`, `dispose()` |
 | Out | `Clock` | System or virtual time (replay) |
 | Out (optional) | `RegistryStore` | Persist registry |
 
-Voice, 3D, haptics are NOT ports. They are kit bricks wired by an app onto events.
+Voice, 3D, haptics are NOT ports. A kit package (`three`) or the app itself wires them onto events.
+What an event needs from the camera set-up is declared once, as `EVENT_CATALOG[name].requires` (`none`, `worldFrame`, `reference`, `up`), with `ABSOLUTE_EVENTS` and `REFERENCE_EVENTS` next to it in `domain/events/catalog.ts`; the engine, the MCP tools and the docs read that definition and never keep their own list. `CameraConfig.reference` is descriptive: the engine does not read it, so presets promise nothing; behaviour follows the data (mobility, a reference visible or held, gravity samples).
 Pipeline: detections -> pose ambiguity choice -> object pose -> frame change -> tracker -> events + relations + confidence.
 
 ## Rule 1: anti-overfitting (non-negotiable)

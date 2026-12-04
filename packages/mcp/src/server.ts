@@ -4,14 +4,19 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { EVENT_NAMES } from "@tangible/core"
-import { addSurface, addZone, explainEvents, generateMarkerSheet, listEvents, registerObject, runReplay, scaffoldApp, synthesizeFixture, validateRegistry, Workspace } from "./tools.js"
+import { addSurface, addZone, explainEvents, generateMarkerSheet, listEvents, loadDataSchema, registerObject, runReplay, scaffoldApp, synthesizeFixture, validateRegistry, Workspace } from "./tools.js"
 
 const ws = new Workspace(process.env.TANGIBLE_ROOT ?? process.cwd())
 const server = new McpServer({ name: "tangible", version: "0.1.0" })
 const reply = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] })
 const safe = <A>(fn: (a: A) => unknown) => async (a: A) => {
-  try { return reply(fn(a)) } catch (e) { return { ...reply({ ok: false, error: (e as Error).message }), isError: true } }
+  try { return reply(await fn(a)) } catch (e) { return { ...reply({ ok: false, error: (e as Error).message }), isError: true } }
 }
+const dataSchemaPath = z.string().optional().describe("Module under apps/ exporting the zod `dataSchema` of the objects' `data`. Default: apps/<name>/src/data.ts when the registry is under apps/<name>/")
+const overwrite = z.boolean().optional().describe("Replace an existing output file (default: refuse). Ghost fixtures can never be written.")
+/** Registry-editing tools validate `data` against the app's schema when one is found. */
+const withSchema = <A extends { registryPath: string; dataSchemaPath?: string | undefined }>(fn: (a: A & { dataSchema?: Awaited<ReturnType<typeof loadDataSchema>> }) => unknown) =>
+  async (a: A) => fn({ ...a, dataSchema: await loadDataSchema(ws, a) })
 const expectation = z.object({
   name: z.enum(EVENT_NAMES), object: z.string().optional(), fromMs: z.number().optional(), toMs: z.number().optional(),
   minConfidence: z.number().optional(), maxConfidence: z.number().optional(),
@@ -26,7 +31,7 @@ server.registerTool("list_events", {
 server.registerTool("validate_registry", {
   title: "Validate a registry",
   description: "Validate a registry (objects, markers, references, surfaces, zones). Returns errors with path, expected, received and a hint.",
-  inputSchema: { registryPath: z.string().optional().describe("Path relative to the workspace root"), registry: z.unknown().optional().describe("Inline registry JSON") },
+  inputSchema: { registryPath: z.string().optional().describe("Path relative to the workspace root"), registry: z.unknown().optional().describe("Inline registry JSON"), dataSchemaPath },
 }, safe((a) => validateRegistry(ws, a)))
 
 server.registerTool("register_object", {
@@ -35,9 +40,9 @@ server.registerTool("register_object", {
   inputSchema: {
     registryPath: z.string(), id: z.string(), kind: z.enum(["object", "reference"]).optional(),
     faces: z.array(z.string()).optional(), cubeSize: z.number().positive().optional(),
-    markerSize: z.number().positive().describe("Printed marker side in metres, for example 0.05"), data: z.unknown().optional(),
+    markerSize: z.number().positive().describe("Printed marker side in metres, for example 0.05"), data: z.unknown().optional(), dataSchemaPath,
   },
-}, safe((a) => registerObject(ws, a)))
+}, safe(withSchema((a) => registerObject(ws, a))))
 
 const vec3 = z.tuple([z.number(), z.number(), z.number()])
 
@@ -46,29 +51,29 @@ server.registerTool("add_zone", {
   description: "Add a box or sphere zone to a reference of a registry file (enterZone/leaveZone). Metres, in the reference's frame: x along the marker's top edge, y up the marker, z out of the printed face. Refuses an existing zone id unless replace is true.",
   inputSchema: {
     registryPath: z.string(), reference: z.string().describe("Id of the reference that owns the zone"), id: z.string(), shape: z.enum(["box", "sphere"]),
-    center: vec3, halfExtents: vec3.optional().describe("Box only"), radius: z.number().positive().optional().describe("Sphere only"), replace: z.boolean().optional(),
+    center: vec3, halfExtents: vec3.optional().describe("Box only"), radius: z.number().positive().optional().describe("Sphere only"), replace: z.boolean().optional(), dataSchemaPath,
   },
-}, safe((a) => addZone(ws, a)))
+}, safe(withSchema((a) => addZone(ws, a))))
 
 server.registerTool("add_surface", {
   title: "Add a surface to a reference",
   description: "Add a surface (placedOn/liftedFrom) to a reference of a registry file. Default pose is the marker plane. Refuses an existing surface id unless replace is true.",
   inputSchema: {
     registryPath: z.string(), reference: z.string(), id: z.string(), size: z.tuple([z.number().positive(), z.number().positive()]).optional(),
-    contactDistance: z.number().positive().optional(), pose: z.object({ position: vec3, rotation: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional() }).optional(), replace: z.boolean().optional(),
+    contactDistance: z.number().positive().optional(), pose: z.object({ position: vec3, rotation: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional() }).optional(), replace: z.boolean().optional(), dataSchemaPath,
   },
-}, safe((a) => addSurface(ws, a)))
+}, safe(withSchema((a) => addSurface(ws, a))))
 
 server.registerTool("generate_marker_sheet", {
   title: "Generate a printable marker sheet",
   description: "Write a PDF of ArUco markers (DICT_4X4_50) at exact physical size, from a registry or from ids and a size.",
-  inputSchema: { outPath: z.string(), registryPath: z.string().optional(), ids: z.array(z.number().int()).optional(), sizeMm: z.number().positive().optional(), title: z.string().optional() },
+  inputSchema: { outPath: z.string(), registryPath: z.string().optional(), ids: z.array(z.number().int()).optional(), sizeMm: z.number().positive().optional(), title: z.string().optional(), overwrite },
 }, safe((a) => generateMarkerSheet(ws, a)))
 
 server.registerTool("synthesize_fixture", {
   title: "Create a replay fixture from a described scene",
   description: "Turn a JSON scene (camera path, object keyframes, presence windows, occlusions) into a replay fixture, without any camera. Call list_events first.",
-  inputSchema: { scene: z.unknown(), registryPath: z.string().optional(), registry: z.unknown().optional(), outPath: z.string() },
+  inputSchema: { scene: z.unknown(), registryPath: z.string().optional(), registry: z.unknown().optional(), outPath: z.string().describe("A .jsonl file"), overwrite },
 }, safe((a) => synthesizeFixture(ws, a)))
 
 server.registerTool("run_replay", {
@@ -91,7 +96,7 @@ server.registerTool("explain_events", {
 
 server.registerTool("scaffold_app", {
   title: "Scaffold a new Tangible app",
-  description: "Create apps/<name> as a composition root (registry, camera preset, handlers, replay test) and .kiro/specs/<name> from the app spec template.",
+  description: "Create apps/<name> as a composition root (registry, camera preset, handlers, replay test) and .kiro/specs/<name> from the app spec template. The new app is a workspace package: run `pnpm install` afterwards.",
   inputSchema: { name: z.string(), preset: z.enum(["overhead", "front", "egocentric", "handheld"]), goal: z.string() },
 }, safe((a) => scaffoldApp(ws, a)))
 

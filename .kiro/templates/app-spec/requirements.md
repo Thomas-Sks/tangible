@@ -15,7 +15,7 @@ List objects, their markers (id, size, relative pose), references, surfaces, zon
 - WHEN `uncertain` or `ambiguous` THE APP SHALL `<app-specific safe behaviour>`.
 
 ## Outputs
-Which kit bricks are used (three, speech, feedback, store-idb). Nothing here is in the core.
+Which kit bricks are used (for example `three`, `source-phone`; audio and speech live in the app). Nothing here is in the core.
 
 ## Anti-overfitting check
 - Which core events does it use? (must be existing ones)
