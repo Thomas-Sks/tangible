@@ -59,6 +59,7 @@ Declare its side, in metres, as `size` in the registry.
 ## Kiro tooling
 
 - **In this repository:** the `tangible` MCP server is declared in `.kiro/settings/mcp.json` (`pnpm -s mcp`), so the tools work as soon as the folder is opened in Kiro, after `pnpm install`. Read-only tools are auto-approved; tools that write files ask first. `AGENTS.md`, the steering (`fileMatch` docs load when you edit `apps/**` or `fixtures/**`) and the hooks load by themselves.
+- **Guards:** Kiro hooks run lint and core regression tests on save and the full check after each spec task. Two hooks block instead of warning: an agent's `git commit` runs `pnpm check` first (`commit-gate`), and agents cannot write ghost use-case files (`ghost-lock`). A git `pre-commit` hook, installed by `pnpm install`, applies the same rules to people (`ALLOW_GHOST_EDIT=1` to override knowingly).
 - **As a Power in a new project:** the template is used by cloning it (the packages are not published to npm, on purpose for now). Clone it, run `pnpm install`, export `TANGIBLE_ROOT=/path/to/the/clone` (in the IDE, also add `TANGIBLE_ROOT` to the "Mcp Approved Env Vars" setting), then install the Power from the `power/` folder. New apps are created inside the clone with `scaffold_app`, so they use the workspace packages.
 
 ## Does the template help? (one measured run)

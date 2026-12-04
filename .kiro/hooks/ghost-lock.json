@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Ghost use cases are read-only for agents",
+      "trigger": "PreToolUse",
+      "description": "Blocks agent writes to fixtures/scenes/ghost-*, fixtures/data/ghost-*, fixtures/harness.ts and fixtures/ghost.test.ts. Ghost tests prove the core is generic: fix the core, not the test.",
+      "matcher": "fs_write|fsWrite|str_replace|strReplace|fs_append|fsAppend|write|edit",
+      "action": {
+        "type": "command",
+        "command": "node scripts/hooks/agent-guard.mjs ghost",
+        "timeout": 15
+      }
+    }
+  ]
+}

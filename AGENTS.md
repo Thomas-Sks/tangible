@@ -31,5 +31,11 @@ Tangible is a template for web apps driven by printed ArUco markers: a pure Type
 | Why an event fired or not | MCP tool `explain_events` on a recorded or synthetic fixture; workflow in `power/skills/debug-and-tune/SKILL.md` |
 | Frames, OpenCV vs Three.js axes, Safari | `.kiro/steering/pitfalls.md`, `.kiro/steering/camera.md` |
 
+## Guards (they block, they do not just warn)
+- Kiro hook `commit-gate`: an agent's `git commit` runs `pnpm check` first and is blocked if it fails.
+- Kiro hook `ghost-lock`: agents cannot write ghost use-case files (`fixtures/scenes/ghost-*`, `fixtures/data/ghost-*`, `fixtures/harness.ts`, `fixtures/ghost.test.ts`). The MCP tools refuse them too.
+- Git `pre-commit` (installed by `pnpm install`): the same check for people, and staged ghost files are refused unless `ALLOW_GHOST_EDIT=1`.
+- On save: `pnpm lint` (architecture, core vocabulary and purity), core regression tests, registry validation. After a spec task: `pnpm check`.
+
 ## Commands
 `pnpm check` · `pnpm test` · `pnpm lint` · `pnpm fixtures:update` (regenerate fixtures from scenes) · `pnpm replay <fixture.jsonl> <registry.json>` (for example `pnpm replay fixtures/data/ghost-chess.jsonl video/capture/chess-registry.json`) · `pnpm e2e` · `pnpm mcp` · `pnpm --filter @tangible/devtools dev` (live page, replays recordings in real time).
