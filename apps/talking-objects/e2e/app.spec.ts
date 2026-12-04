@@ -109,7 +109,10 @@ test("helper pairs the phone once; products then reach it silently; the user pic
   await phone.getByRole("button", { name: "Test the sound" }).click()
   await expect(phone.locator("#live")).toHaveText("Cornflakes. Breakfast cereal")
   await phone.getByText("Products and settings").click()
+  // The app's own sentences use the ElevenLabs clips shipped with it, not the device voice.
+  const ready = phone.waitForRequest(/voice\/ready-pick-up-a-product\.mp3$/)
   await phone.getByRole("button", { name: "Start listening" }).click()
+  await ready
   await expect(phone.locator("#live")).toHaveText("Cornflakes. Breakfast cereal", { timeout: 40_000 })
 
   // An update while listening (Paprika deleted: new layout) keeps listening, silently

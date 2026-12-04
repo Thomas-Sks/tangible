@@ -15,4 +15,21 @@ export const PHRASES = {
   started: "Ready. Pick up a product.",
   offline: "Paired, but the list could not be downloaded yet. It will update when the phone is online.",
   noKit: "No products yet. Ask your helper to pair this phone and add some.",
+  paused: "Paused.",
+  cameraStopped: "Camera stopped. Press Start listening to try again.",
+  background: "Paused while the app is in the background",
+  soundCheck: "Sound check.",
 } as const
+
+/**
+ * Fixed sentences the app speaks. They are the same for every user, so their ElevenLabs voice is generated once at
+ * build time (`pnpm --filter @tangible-app/talking-objects voices`) and shipped in public/voice/.
+ */
+export const FIXED_PHRASES: readonly string[] = [
+  PHRASES.notRecognised, PHRASES.unknown, PHRASES.paired, PHRASES.pairFailed, PHRASES.unpaired, PHRASES.idle,
+  PHRASES.cameraLost, PHRASES.cameraBack, PHRASES.started, PHRASES.offline, PHRASES.noKit, PHRASES.paused,
+  PHRASES.cameraStopped, PHRASES.background, PHRASES.soundCheck,
+]
+
+/** File name of a fixed phrase's clip: a stable slug of its text. */
+export const phraseFile = (text: string) => `${text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60)}.mp3`

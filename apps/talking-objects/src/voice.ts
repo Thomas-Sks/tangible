@@ -1,4 +1,5 @@
 import type { Output } from "./announcer.js"
+import { FIXED_PHRASES, phraseFile } from "./phrases.js"
 
 /** 50 ms of silence as a WAV file (8 kHz, 8-bit mono), played inside the first tap to unlock the audio element on mobile. */
 export function silentWav(): string {
@@ -66,7 +67,8 @@ export class Voice implements Output {
     this.lastLine.textContent = text
     if (this.muted) return
     if (opts.interrupt) { this.player.pause(); globalThis.speechSynthesis?.cancel() }
-    const clip = opts.audioFor ? this.clips.get(opts.audioFor) : undefined
+    // Product: its stored ElevenLabs clip. Fixed sentence: the clip shipped with the app. Otherwise the device voice.
+    const clip = opts.audioFor ? this.clips.get(opts.audioFor) : this.phraseUrl(text)
     if (clip) {
       this.player.src = clip
       this.player.playbackRate = this.rate
@@ -74,6 +76,22 @@ export class Voice implements Output {
       return
     }
     this.speak(text)
+  }
+
+  /** Set to false when the build has no phrase clips (`public/voice/manifest.json` missing). */
+  phraseClips: ReadonlySet<string> | null = null
+  private phraseUrl(text: string): string | undefined {
+    if (!this.phraseClips || !FIXED_PHRASES.includes(text)) return undefined
+    const f = phraseFile(text)
+    return this.phraseClips.has(f) ? `${import.meta.env.BASE_URL}voice/${f}` : undefined
+  }
+
+  /** Load the list of shipped phrase clips (fails quietly: the device voice is used instead). */
+  async loadPhraseClips(): Promise<void> {
+    try {
+      const r = await fetch(`${import.meta.env.BASE_URL}voice/manifest.json`)
+      if (r.ok) this.phraseClips = new Set((await r.json()) as string[])
+    } catch { /* offline or not generated: device voice */ }
   }
 
   private speak(text: string): void {

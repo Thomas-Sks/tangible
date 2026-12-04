@@ -12,3 +12,16 @@ describe("silent unlock clip", () => {
     expect(b.slice(44).every((x) => x === 128)).toBe(true)
   })
 })
+
+describe("ElevenLabs clips of the fixed sentences", async () => {
+  const { readFileSync, existsSync } = await import("node:fs")
+  const { FIXED_PHRASES, phraseFile } = await import("./phrases.js")
+  const dir = new URL("../public/voice/", import.meta.url)
+  it("every fixed sentence has a shipped clip (run `pnpm voices` after adding or changing one)", () => {
+    const manifest = JSON.parse(readFileSync(new URL("manifest.json", dir), "utf8")) as string[]
+    for (const text of FIXED_PHRASES) {
+      expect(manifest, text).toContain(phraseFile(text))
+      expect(existsSync(new URL(phraseFile(text), dir)), text).toBe(true)
+    }
+  })
+})

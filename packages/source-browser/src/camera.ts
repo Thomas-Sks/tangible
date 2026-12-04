@@ -51,6 +51,10 @@ export interface BrowserCamera extends DetectionInput {
 }
 
 const REPLY_TIMEOUT_MS = 1500
+/** An image that does not advance for this long, while the track looks live, means a frozen camera: reopen it. */
+const FROZEN_MS = 3000
+/** Fallback tick when requestVideoFrameCallback does not call back (video hidden, throttled or paused). */
+const FALLBACK_MS = 120
 const MAX_RESTARTS = 3
 
 /**
@@ -226,8 +230,20 @@ export function browserCamera(opts: BrowserCameraOptions = {}): BrowserCamera {
     else { setState("running"); void video.play().catch(() => {}) }
   }
 
+  let lastVideoTime = -1, lastAdvance = 0, scheduled = false
   const loop = () => {
+    scheduled = false
     if (state === "stopped" || state === "idle" || state === "failed") return
+    if (state === "running" && document.visibilityState !== "hidden") {
+      // A browser may pause the video (sound starting on a phone, page layout): restart it instead of freezing.
+      if (video.paused === true) void video.play().catch(() => {})
+      // An image that stops advancing although the track looks live: reopen the camera.
+      const vt = (video as { currentTime?: number }).currentTime
+      if (typeof vt === "number") {
+        if (vt !== lastVideoTime) { lastVideoTime = vt; lastAdvance = now() }
+        else if (now() - lastAdvance > FROZEN_MS) { lastAdvance = now(); setState("recovering", "Camera image frozen"); void reacquire(generation) }
+      }
+    }
     if (state === "running" && k && video.videoWidth && video.videoHeight && (video.videoWidth !== k.width || video.videoHeight !== k.height)) setSize()
     // Watchdog: a detector that stops answering is restarted rather than silently stalling the session.
     if (inFlight && now() - inFlight.sentAt > REPLY_TIMEOUT_MS) {
@@ -242,9 +258,20 @@ export function browserCamera(opts: BrowserCameraOptions = {}): BrowserCamera {
       const msg: ToWorker = { type: "frame", seq: inFlight.seq, width: dw, height: dh, buffer: img.data.buffer }
       worker.postMessage(msg, [img.data.buffer])
     }
+    schedule()
+  }
+  /**
+   * Next tick on the next video frame, with a timer as a fallback: requestVideoFrameCallback never calls back for a
+   * video that is hidden or paused, and a loop that waits only for it stops for good (frozen camera).
+   */
+  function schedule(): void {
+    if (scheduled) return
+    scheduled = true
+    let ran = false
+    const run = () => { if (!ran) { ran = true; loop() } }
     const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }
-    if (v.requestVideoFrameCallback && state === "running") v.requestVideoFrameCallback(loop)
-    else setTimeout(loop, 33)
+    if (v.requestVideoFrameCallback && state === "running") { v.requestVideoFrameCallback(run); setTimeout(run, FALLBACK_MS) }
+    else setTimeout(run, 33)
   }
 
   async function doStart(gen: number): Promise<void> {

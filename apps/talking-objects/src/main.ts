@@ -11,6 +11,7 @@ import { Voice } from "./voice.js"
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const voice = new Voice($("live"), $("last"))
+void voice.loadPhraseClips()
 const store = kv<Kit>("talking-objects-user")
 const SEEN = "talking-objects-disclaimer-seen"
 const PAIR = "talking-objects-user-list", ETAG = "talking-objects-user-etag"
@@ -41,7 +42,7 @@ function useKit(k: Kit | null): void {
   if (listening) { if (n) void start().catch(() => stopListening()); else stopListening() } // keep listening across updates
 }
 
-const CAMERA_TEXT: Partial<Record<CameraStatus, string>> = { recovering: PHRASES.cameraLost, failed: "Camera stopped. Press Start listening to try again.", running: "Listening", paused: "Paused while the app is in the background" }
+const CAMERA_TEXT: Partial<Record<CameraStatus, string>> = { recovering: PHRASES.cameraLost, failed: PHRASES.cameraStopped, running: "Listening", paused: PHRASES.background }
 let lost = false
 async function start(): Promise<void> {
   if (tangible) return
@@ -73,9 +74,11 @@ async function toggle(): Promise<void> {
   voice.unlock()
   const btn = $("btn-listen")
   if (!kit?.products.length) { voice.say(PHRASES.noKit); return }
-  if (listening) { stopListening(); voice.say("Paused."); return }
-  try { await start() } catch { return }
-  listening = true; document.body.classList.add("listening"); btn.setAttribute("aria-pressed", "true"); btn.textContent = "Pause"
+  if (listening) { stopListening(); voice.say(PHRASES.paused); return }
+  // Show the video before the camera starts: a hidden video is not rendered, and some browsers then stop its frames.
+  document.body.classList.add("listening")
+  try { await start() } catch { document.body.classList.remove("listening"); return }
+  listening = true; btn.setAttribute("aria-pressed", "true"); btn.textContent = "Pause"
   voice.say(PHRASES.started)
 }
 
@@ -122,7 +125,7 @@ $("btn-listen").addEventListener("click", () => void toggle())
 $("btn-test-sound").addEventListener("click", () => {
   voice.unlock()
   const first = kit?.products[0]
-  voice.say(first ? PHRASES.announce(first.name, first.note) : "Sound check.", first ? { audioFor: first.id } : {})
+  voice.say(first ? PHRASES.announce(first.name, first.note) : PHRASES.soundCheck, first ? { audioFor: first.id } : {})
 })
 $("rate").addEventListener("input", (e) => { voice.rate = Number((e.target as HTMLInputElement).value) })
 $("mute").addEventListener("change", (e) => { voice.muted = (e.target as HTMLInputElement).checked })

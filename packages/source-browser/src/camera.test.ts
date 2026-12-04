@@ -117,4 +117,45 @@ describe("browserCamera", () => {
     expect(frames.some((f) => f.intrinsics.width === 1280)).toBe(true)
     cam.stop()
   })
+
+  it("keeps detecting when the video stops presenting frames to requestVideoFrameCallback (hidden or throttled video)", async () => {
+    video.requestVideoFrameCallback = () => 0 // never calls back, like a video that is not rendered
+    const { cam } = make()
+    const frames: DetectionFrame[] = []
+    cam.subscribe((f) => frames.push(f))
+    await cam.start()
+    await tick(4)
+    const before = frames.length
+    await tick(10)
+    expect(frames.length).toBeGreaterThan(before)
+    cam.stop()
+  })
+
+  it("restarts a video that the browser paused (for example while the app plays sound)", async () => {
+    let plays = 0
+    video.play = async () => { plays++; video.paused = false }
+    const { cam } = make()
+    await cam.start()
+    await tick(2)
+    const p0 = plays
+    video.paused = true
+    await tick(10)
+    expect(plays).toBeGreaterThan(p0)
+    expect(video.paused).toBe(false)
+    cam.stop()
+  })
+
+  it("reopens the camera when the image stops advancing although the track looks live", async () => {
+    let opened = 0
+    video.currentTime = 1
+    const { cam, statuses } = make({ stream: async () => { opened++; return streamOf(new FakeTrack()) } })
+    await cam.start()
+    await tick(5)
+    expect(opened).toBe(1)
+    await tick(80) // 3.2 s with currentTime frozen
+    expect(statuses.some(([s, d]) => s === "recovering" && d === "Camera image frozen")).toBe(true)
+    expect(opened).toBeGreaterThan(1)
+    cam.stop()
+  })
 })
+
