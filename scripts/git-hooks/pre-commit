@@ -1,11 +1,11 @@
 #!/bin/sh
 # Git pre-commit (installed by `pnpm install` through the "prepare" script: git config core.hooksPath scripts/git-hooks).
-# 1. Ghost use-case files are not edited in a normal commit. Override knowingly: ALLOW_GHOST_EDIT=1 git commit ...
+# 1. Existing ghost use-case files are not modified or deleted in a normal commit (adding a new one is fine). Override knowingly: ALLOW_GHOST_EDIT=1 git commit ...
 # 2. `pnpm check` must pass (typecheck, architecture and vocabulary lint, all tests). Skip in an emergency: git commit --no-verify
 staged=$(git diff --cached --name-only --diff-filter=ACMRD)
-ghost=$(printf '%s\n' "$staged" | grep -E '^fixtures/(scenes|data)/ghost-|^fixtures/(harness\.ts|ghost\.test\.ts)$')
+ghost=$(git diff --cached --name-only --diff-filter=MRD | grep -E '^fixtures/(scenes|data)/ghost-|^fixtures/(harness\.ts|ghost\.test\.ts)$')
 if [ -n "$ghost" ] && [ "$ALLOW_GHOST_EDIT" != "1" ]; then
-  echo "pre-commit: ghost use-case files are staged:" >&2
+  echo "pre-commit: existing ghost use-case files are modified or deleted:" >&2
   printf '  %s\n' $ghost >&2
   echo "Ghost tests prove the core is generic: fix the core, not the test. Override knowingly with ALLOW_GHOST_EDIT=1." >&2
   exit 1

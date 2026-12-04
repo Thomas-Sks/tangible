@@ -7,7 +7,9 @@ test("phone camera page streams to the game screen over WebRTC", async ({ contex
   await page.getByRole("button", { name: "Use my phone as camera" }).click()
   await expect(page.locator("#pair-status")).toHaveText("Waiting for your phone…", { timeout: 15_000 })
   await expect(page.locator("#pair-qr")).toHaveAttribute("src", /^data:image\/png/)
-  const url = await page.evaluate(() => (window as unknown as { __pairUrl: string }).__pairUrl)
+  // Read the link the page shows to people (works on test and production builds alike).
+  await expect(page.locator("#pair-link")).toHaveAttribute("href", /phone\.html/)
+  const url = (await page.locator("#pair-link").getAttribute("href"))!
 
   // The "phone": a second page in the same browser, using the fake camera video of the two cards.
   const phone = await context.newPage()

@@ -10,5 +10,5 @@ export default defineConfig({
     baseURL: "http://localhost:4176", channel: "chrome",
     launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${video}`] },
   },
-  webServer: { command: "npx vite build && npx vite preview --port 4176 --strictPort --bypass-lock", url: "http://localhost:4176", timeout: 120_000, reuseExistingServer: false },
+  webServer: { command: "VITE_E2E=1 npx vite build && npx vite preview --port 4176 --strictPort --bypass-lock", url: "http://localhost:4176", timeout: 120_000, reuseExistingServer: false },
 })

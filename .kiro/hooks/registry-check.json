@@ -6,8 +6,11 @@
       "description": "After saving a registry or a scene: validate every registry, then replay the app tests.",
       "trigger": "PostFileSave",
       "matcher": "(registry[^/]*|scene[^/]*)\\.json$",
-      "action": { "type": "command", "command": "node scripts/hook-run.mjs pnpm -s validate:registry && node scripts/hook-run.mjs pnpm -s vitest run apps --passWithNoTests" },
-      "timeout": 120
+      "action": {
+        "type": "command",
+        "command": "node scripts/hook-run.mjs pnpm -s validate:registry && node scripts/hook-run.mjs pnpm -s vitest run apps --passWithNoTests",
+        "timeout": 120
+      }
     }
   ]
 }

@@ -31,7 +31,7 @@ let cards: [Pose | null, Pose | null] = [null, null]
 /** Monsters stay in place this long when their card is briefly missed (core keeps the last pose while present). */
 const HOLD_MS = 600
 let stats = { fps: 0, detectMs: 0 }
-;(window as unknown as { __game: () => GameState }).__game = () => state
+if (import.meta.env.VITE_E2E === "1") (window as unknown as { __game: () => GameState }).__game = () => state
 
 hud.showScreen("screen-start")
 if (import.meta.env.PROD) void registerOffline()
@@ -258,7 +258,7 @@ $("btn-phone").addEventListener("click", async () => {
     // A front (selfie) camera is shown mirrored, like a mirror; detection always uses the raw image.
     onInfo: (i) => stageEl.classList.toggle("mirrored", i.facing === "user"),
   })
-  ;(window as unknown as { __pairUrl: string }).__pairUrl = url
+  if (import.meta.env.VITE_E2E === "1") (window as unknown as { __pairUrl: string }).__pairUrl = url
   await start(() => link.stream)
 })
 $("btn-print").addEventListener("click", printCards)

@@ -1,8 +1,10 @@
 // Kiro PreToolUse guard. Reads the hook event (JSON) on stdin.
 //   node scripts/hooks/agent-guard.mjs commit  -> before an agent shell command containing `git commit`: run `pnpm -s check`
-//   node scripts/hooks/agent-guard.mjs ghost   -> before an agent file write: refuse ghost use-case files
+//   node scripts/hooks/agent-guard.mjs ghost   -> before an agent file write: refuse to change an EXISTING ghost use-case file
+//                                                (adding a new ghost case is allowed; bending an existing one is not)
 // Exit 2 blocks the tool call (stderr is the reason shown to the agent); exit 0 lets it run.
 import { spawnSync } from "node:child_process"
+import { existsSync } from "node:fs"
 import { ghostPaths } from "./ghost.mjs"
 
 const mode = process.argv[2]
@@ -31,10 +33,10 @@ if (mode === "commit") {
 }
 
 if (mode === "ghost") {
-  const hits = ghostPaths(paths)
+  const hits = ghostPaths(paths).filter((p) => existsSync(p))
   if (!hits.length) process.exit(0)
-  process.stderr.write(`Blocked: ${hits.join(", ")} is a ghost use-case file. Ghost tests prove the core is generic: ` +
-    "if one fails, fix the core, not the test. A human maintainer can still edit it directly.\n")
+  process.stderr.write(`Blocked: ${hits.join(", ")} is an existing ghost use-case file. Ghost tests prove the core is generic: ` +
+    "if one fails, fix the core, not the test. Adding a new ghost case is allowed; a human maintainer can still edit an existing one directly.\n")
   process.exit(2)
 }
 

@@ -114,7 +114,7 @@ async function poll(): Promise<void> {
   const wasPaired = !!localStorage.getItem(PAIR)
   if (wasPaired && (await sync()) === "gone") { voice.say(PHRASES.unpaired); voice.earcon("lost") }
 }
-;(window as unknown as { __talking: object }).__talking = { kit: () => kit, sync: poll }
+if (import.meta.env.VITE_E2E === "1") (window as unknown as { __talking: object }).__talking = { kit: () => kit, sync: poll }
 
 $("disclaimer-text").textContent = PHRASES.disclaimer
 $("btn-understand").addEventListener("click", () => { localStorage.setItem(SEEN, "1"); voice.unlock(); show("home") })

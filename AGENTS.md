@@ -33,8 +33,8 @@ Tangible is a template for web apps driven by printed ArUco markers: a pure Type
 
 ## Guards (they block, they do not just warn)
 - Kiro hook `commit-gate`: an agent's `git commit` runs `pnpm check` first and is blocked if it fails.
-- Kiro hook `ghost-lock`: agents cannot write ghost use-case files (`fixtures/scenes/ghost-*`, `fixtures/data/ghost-*`, `fixtures/harness.ts`, `fixtures/ghost.test.ts`). The MCP tools refuse them too.
-- Git `pre-commit` (installed by `pnpm install`): the same check for people, and staged ghost files are refused unless `ALLOW_GHOST_EDIT=1`.
+- Kiro hook `ghost-lock`: agents cannot modify existing ghost use-case files (`fixtures/scenes/ghost-*`, `fixtures/data/ghost-*`, `fixtures/harness.ts`, `fixtures/ghost.test.ts`); adding a new ghost case is allowed. The MCP tools refuse ghost files entirely.
+- Git `pre-commit` (installed by `pnpm install`): the same check for people, and modified or deleted ghost files are refused unless `ALLOW_GHOST_EDIT=1` (new ones are fine).
 - On save: `pnpm lint` (architecture, core vocabulary and purity), core regression tests, registry validation. After a spec task: `pnpm check`.
 
 ## Commands

@@ -6,8 +6,11 @@
       "description": "After saving a core source file. If a ghost use case fails, fix the core, never the test.",
       "trigger": "PostFileSave",
       "matcher": "packages/core/src/.*\\.ts$",
-      "action": { "type": "command", "command": "node scripts/hook-run.mjs pnpm -s test:core && node scripts/hook-run.mjs pnpm -s test:matrix && node scripts/hook-run.mjs pnpm -s test:ghost" },
-      "timeout": 180
+      "action": {
+        "type": "command",
+        "command": "node scripts/hook-run.mjs pnpm -s test:core && node scripts/hook-run.mjs pnpm -s test:matrix && node scripts/hook-run.mjs pnpm -s test:ghost",
+        "timeout": 180
+      }
     }
   ]
 }

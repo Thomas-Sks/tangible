@@ -209,7 +209,7 @@ async function pair(): Promise<void> {
     await sync()
     const url = new URL(`index.html?pair=${id}`, location.href).toString()
     $<HTMLImageElement>("qr").src = await QRCode.toDataURL(url, { margin: 1, width: 560, color: { dark: "#111827", light: "#ffffff" } })
-    ;(window as unknown as { __pairUrl: string }).__pairUrl = url
+    if (import.meta.env.VITE_E2E === "1") (window as unknown as { __pairUrl: string }).__pairUrl = url
     showPanel("pair")
     $("pair-title").focus()
   } catch (err) { alert((err as Error).message) }
